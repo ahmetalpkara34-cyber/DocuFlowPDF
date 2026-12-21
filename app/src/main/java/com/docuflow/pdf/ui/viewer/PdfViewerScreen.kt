@@ -88,16 +88,7 @@ object OpenDoc {
     var renderFile: File? = null
 }
 
-/**
- * Night mode for page content: inverts brightness but keeps the hue (white paper turns black, black text turns
- * white, red stays red). It is an inversion followed by a 180° hue rotation around the grey axis.
- */
-private val invert = ColorMatrix(floatArrayOf(
-    1f / 3, -2f / 3, -2f / 3, 0f, 255f,
-    -2f / 3, 1f / 3, -2f / 3, 0f, 255f,
-    -2f / 3, -2f / 3, 1f / 3, 0f, 255f,
-    0f, 0f, 0f, 1f, 0f))
-/** Pictures are shown in their real colours at night, only a little dimmer. */
+/** Night mode: the whole page (text, paper and pictures alike) is shown a little dimmer, like soft grey paper. */
 private val dim = ColorMatrix(floatArrayOf(.82f, 0f, 0f, 0f, 0f, 0f, .82f, 0f, 0f, 0f, 0f, 0f, .82f, 0f, 0f, 0f, 0f, 0f, 1f, 0f))
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -502,40 +493,9 @@ private fun PageImage(r: PageRenderer, cache: BitmapCache, index: Int, widthPx: 
         val b = withContext(Dispatchers.IO) { runCatching { r.render(index, target) }.getOrNull() }
         if (b != null) { cache.put(key, b); value = b }
     }
-    // At night, find the pictures on the page so they keep their real colours (not a photo negative).
-    val pictures by produceState<List<android.graphics.RectF>?>(null, night, index) {
-        if (!night) { value = null; return@produceState }
-        val f = OpenDoc.renderFile ?: return@produceState
-        value = withContext(Dispatchers.IO) { runCatching { com.docuflow.pdf.pdf.PageImages.rects(f, index) }.getOrNull() } ?: emptyList()
-    }
-    Box(modifier.aspectRatio(pw / ph).shadow(2.dp).background(if (night) Color.Black else Color.White)) {
+    Box(modifier.aspectRatio(pw / ph).shadow(2.dp).background(if (night) Color(0xFFD1D1D1) else Color.White)) {
         bmp?.let {
-            if (!night) Image(it.asImageBitmap(), null, Modifier.fillMaxSize())
-            else {
-                val img = remember(it) { it.asImageBitmap() }
-                val rects = pictures.orEmpty()
-                // A scanned page or a photo is one big picture: just dim it instead of inverting.
-                val scan = rects.any { r -> r.width() * r.height() > .6f }
-                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                    val dst = IntSize(size.width.toInt(), size.height.toInt())
-                    if (scan) drawImage(img, dstSize = dst, colorFilter = ColorFilter.colorMatrix(dim))
-                    else {
-                        drawImage(img, dstSize = dst, colorFilter = ColorFilter.colorMatrix(invert))
-                        rects.forEach { r ->
-                            // Round outwards so no inverted hairline is left around a picture.
-                            fun lo(v: Float, n: Int) = kotlin.math.floor(v * n).toInt().coerceIn(0, n)
-                            fun hi(v: Float, n: Int) = kotlin.math.ceil(v * n).toInt().coerceIn(0, n)
-                            val sx = lo(r.left, img.width); val sy = lo(r.top, img.height)
-                            val sw = hi(r.right, img.width) - sx; val sh = hi(r.bottom, img.height) - sy
-                            val dx = lo(r.left, dst.width); val dy = lo(r.top, dst.height)
-                            if (sw > 0 && sh > 0) drawImage(img, srcOffset = IntOffset(sx, sy), srcSize = IntSize(sw, sh),
-                                dstOffset = IntOffset(dx, dy),
-                                dstSize = IntSize(hi(r.right, dst.width) - dx, hi(r.bottom, dst.height) - dy),
-                                colorFilter = ColorFilter.colorMatrix(dim))
-                        }
-                    }
-                }
-            }
+            Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), colorFilter = if (night) ColorFilter.colorMatrix(dim) else null)
         } ?: CircularProgressIndicator(Modifier.align(Alignment.Center).size(24.dp), strokeWidth = 2.dp)
     }
 }

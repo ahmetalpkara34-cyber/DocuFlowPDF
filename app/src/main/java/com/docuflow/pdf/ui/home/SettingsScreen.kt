@@ -96,7 +96,7 @@ fun SettingsScreen(nav: NavController) {
             ListItem(headlineContent = { Text(t("Clear cache", "Önbelleği temizle")) }, leadingContent = { Icon(Icons.Default.CleaningServices, null) },
                 modifier = Modifier.clickable { ctx.cacheDir.listFiles()?.forEach { it.deleteRecursively() }; FileUtils.toast(ctx, t("Cleared", "Temizlendi")) })
             SectionTitle(t("About", "Hakkında"))
-            ListItem(headlineContent = { Text("DocuFlow PDF 1.2.0") }, supportingContent = {
+            ListItem(headlineContent = { Text("DocuFlow PDF 1.3.0") }, supportingContent = {
                 Text(t("PDF reader, editor, converter and scanner. Files are processed on your device; the storage permission is used only to find your documents.",
                     "PDF okuyucu, editör, dönüştürücü ve tarayıcı. Dosyalar cihazınızda işlenir; depolama izni yalnızca belgelerinizi bulmak için kullanılır."))
             }, leadingContent = { Icon(Icons.Default.Info, null) })

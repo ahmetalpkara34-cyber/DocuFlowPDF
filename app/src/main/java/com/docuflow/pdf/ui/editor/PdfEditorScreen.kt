@@ -31,7 +31,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -52,10 +56,11 @@ import com.docuflow.pdf.data.Prefs
 import com.docuflow.pdf.pdf.PageRenderer
 import com.docuflow.pdf.pdf.PasswordRequiredException
 import com.docuflow.pdf.pdf.PdfOps
-import com.docuflow.pdf.pdf.RegionText
+import com.docuflow.pdf.pdf.FontFamily
 import com.docuflow.pdf.pdf.PdfTextEdit
-import com.docuflow.pdf.pdf.TextEdit
-import com.docuflow.pdf.pdf.TextStyle
+import com.docuflow.pdf.pdf.PdfTextLayout
+import com.docuflow.pdf.pdf.TextBlock
+import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.docuflow.pdf.t
 import com.docuflow.pdf.ui.BusyDialog
 import com.docuflow.pdf.ui.PasswordDialog
@@ -82,6 +87,9 @@ enum class Tool(val icon: ImageVector, val en: String, val tr: String) {
     ERASER(Icons.Default.AutoFixNormal, "Eraser", "Silgi"),
 }
 
+/** Annotations of every page and the working copy of the PDF (real text edits make a new copy each time). */
+private data class Snap(val pages: Map<Int, List<Ann>>, val work: Int)
+
 private val palette = listOf(Color(0xFF111111), Color(0xFFE5383B), Color(0xFF1A73E8), Color(0xFF1E8E4E), Color(0xFFFFC107), Color(0xFF9C27B0), Color(0xFFFF6D00), Color.White)
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -96,15 +104,19 @@ fun PdfEditorScreen(nav: NavController, path: String, mode: String, startPage: I
     var wrong by remember { mutableStateOf(false) }
     var page by remember { mutableIntStateOf(startPage) }
     val pages = remember { mutableStateMapOf<Int, List<Ann>>() }
-    val undo = remember { mutableStateListOf<Map<Int, List<Ann>>>() }
-    val redo = remember { mutableStateListOf<Map<Int, List<Ann>>>() }
+    val undo = remember { mutableStateListOf<Snap>() }
+    val redo = remember { mutableStateListOf<Snap>() }
+    // Real text edits are written into a new copy of the PDF each time; undo and redo step through the copies.
+    val workFiles = remember { mutableStateListOf<File>() }
+    var work by remember { mutableIntStateOf(0) }
+    var blocks by remember { mutableStateOf<List<TextBlock>?>(null) }
+    var editing by remember { mutableStateOf<TextBlock?>(null) }
     var tool by remember { mutableStateOf(if (mode == "sign") Tool.SIGN else Tool.PEN) }
     var color by remember { mutableStateOf(Color(0xFFE5383B)) }
     var width by remember { mutableFloatStateOf(0.006f) }
     var textSize by remember { mutableFloatStateOf(0.03f) }
     var selected by remember { mutableIntStateOf(-1) }
     var textDialog by remember { mutableStateOf<Pair<Offset, String>?>(null) } // position, initial
-    var editRegion by remember { mutableStateOf<FloatArray?>(null) }
     var signDialog by remember { mutableStateOf(mode == "sign") }
     var busy by remember { mutableStateOf<String?>(null) }
     var saveDialog by remember { mutableStateOf(false) }
@@ -116,21 +128,38 @@ fun PdfEditorScreen(nav: NavController, path: String, mode: String, startPage: I
                 if (pw.isNullOrEmpty()) file else FileUtils.tempFile(ctx, "edit_${file.name}").also { PdfOps.unlock(file, pw, it) }
             }
             renderer = withContext(Dispatchers.IO) { PageRenderer.open(target) }
+            workFiles.clear(); workFiles.add(target); work = 0
             password = pw; askPassword = false
         } catch (e: PasswordRequiredException) { askPassword = true }
         catch (e: com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException) { wrong = true; askPassword = true }
         catch (e: Exception) { FileUtils.toast(ctx, e.message ?: "Error"); nav.popBackStack() }
     }
     LaunchedEffect(Unit) { openRenderer(password) }
-    DisposableEffect(Unit) { onDispose { renderer?.close() } }
+    DisposableEffect(Unit) { onDispose { renderer?.close(); workFiles.forEach { if (it != file) it.delete() } } }
+
+    fun switchWork(k: Int) = scope.launch {
+        val r = withContext(Dispatchers.IO) { runCatching { PageRenderer.open(workFiles[k]) }.getOrNull() } ?: return@launch
+        val old = renderer
+        renderer = r; work = k
+        withContext(Dispatchers.IO) { old?.close() }
+    }
+
+    // The paragraphs of the page, for tap-to-edit.
+    LaunchedEffect(tool, page, work, workFiles.size) {
+        blocks = null; editing = null
+        if (tool == Tool.EDIT_TEXT && workFiles.isNotEmpty()) {
+            val f = workFiles[work]; val pi = page
+            blocks = withContext(Dispatchers.IO) { runCatching { PDDocument.load(f).use { PdfTextLayout.page(it, pi) } }.getOrDefault(emptyList()) }
+        }
+    }
 
     val r = renderer
     val count = r?.pageCount ?: 0
     val anns = pages[page] ?: emptyList()
-    val dirty = pages.values.any { it.isNotEmpty() }
+    val dirty = pages.values.any { it.isNotEmpty() } || work > 0
 
     fun commit(newList: List<Ann>) {
-        undo.add(pages.toMap()); redo.clear()
+        undo.add(Snap(pages.toMap(), work)); redo.clear()
         if (undo.size > 60) undo.removeAt(0)
         pages[page] = newList
     }
@@ -164,24 +193,11 @@ fun PdfEditorScreen(nav: NavController, path: String, mode: String, startPage: I
         val result = withContext(Dispatchers.IO) {
             runCatching {
                 val rr = renderer!!
-                // Real text edits first, then everything else is stamped on top.
-                val edits = pages.flatMap { (i, list) -> list.filterIsInstance<Ann.TextEdit>().map { e -> e to TextEdit(i, floatArrayOf(e.l, e.t, e.r, e.b), e.text) } }
-                var src = file; var srcPw = password
-                val failed = if (edits.isEmpty()) emptyList() else {
-                    val tmp = FileUtils.tempFile(ctx, "textedit_${file.name}")
-                    PdfTextEdit.apply(file, tmp, edits.map { it.second }, password).also { src = tmp; srcPw = null }
-                }
-                val overlays = pages.filterValues { it.isNotEmpty() }.mapValues { (i, list) ->
-                    val (w, h) = rr.pageSize(i)
-                    renderOverlay(list.flatMap { a ->
-                        if (a !is Ann.TextEdit) listOf(a)
-                        else if (failed.any { f -> f.page == i && f.rect.contentEquals(floatArrayOf(a.l, a.t, a.r, a.b)) }) listOf(a) // couldn't edit: cover instead
-                        else emptyList()
-                    }, w, h)
-                }
+                // The working copy already holds the real text edits; drawings, images and signatures are stamped on top.
+                val src = workFiles[work]
+                val overlays = pages.filterValues { it.isNotEmpty() }.mapValues { (i, list) -> val (w, h) = rr.pageSize(i); renderOverlay(list, w, h) }
                 val out = if (overwrite) FileUtils.tempFile(ctx, "save_${file.name}") else FileRepository.newOutput(ctx, file.nameWithoutExtension + "_edited", "pdf")
-                PdfOps.stampOverlays(src, overlays, out, srcPw)
-                if (src != file) src.delete()
+                if (overlays.isEmpty()) src.copyTo(out, overwrite = true) else PdfOps.stampOverlays(src, overlays, out, null)
                 if (overwrite) { out.copyTo(file, overwrite = true); out.delete(); file } else out
             }
         }
@@ -190,6 +206,7 @@ fun PdfEditorScreen(nav: NavController, path: String, mode: String, startPage: I
             android.media.MediaScannerConnection.scanFile(ctx, arrayOf(f.absolutePath), null, null)
             FileUtils.toast(ctx, t("Saved: ", "Kaydedildi: ") + f.name)
             pages.clear(); undo.clear(); redo.clear()
+            workFiles.forEach { if (it != file && it != f) it.delete() }
             Prefs.addRecent(f.absolutePath)
             nav.popBackStack()
             if (overwrite && OpenDoc.path == f.absolutePath) { nav.popBackStack() }
@@ -197,7 +214,31 @@ fun PdfEditorScreen(nav: NavController, path: String, mode: String, startPage: I
         }.onFailure { FileUtils.toast(ctx, t("Save failed: ", "Kaydedilemedi: ") + it.message) }
     }
 
-    BackHandler(dirty) { exitDialog = true }
+    fun applyEdit(b: TextBlock, newText: String) = scope.launch {
+        busy = t("Writing the text…", "Metin yazılıyor…")
+        val src = workFiles[work]; val pi = page; val rr = renderer
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val out = FileUtils.tempFile(ctx, "work${System.nanoTime() % 1_000_000}_${file.name}")
+                PdfTextEdit.edit(src, out, pi, b.index, b.editText, newText) { p, w -> rr?.render(p, w) } to out
+            }
+        }
+        busy = null
+        result.onSuccess { (res, out) ->
+            editing = null
+            if (!res.changed) { out.delete(); return@onSuccess }
+            undo.add(Snap(pages.toMap(), work)); redo.clear()
+            while (workFiles.size > work + 1) workFiles.removeAt(workFiles.lastIndex).let { if (it != file) it.delete() }
+            workFiles.add(out)
+            switchWork(workFiles.lastIndex)
+            if (res.scan) FileUtils.toast(ctx, t("This text is part of a scanned picture, so the new text was written over it.",
+                "Bu metin taranmış bir resmin parçası; yeni metin resmin üzerine yazıldı."))
+            else if (res.dropped.isNotEmpty()) FileUtils.toast(ctx, t("Some characters can't be written in this PDF: ", "Bazı karakterler bu PDF'e yazılamıyor: ") + res.dropped)
+        }.onFailure { FileUtils.toast(ctx, t("Couldn't change the text: ", "Metin değiştirilemedi: ") + (it.message ?: it.javaClass.simpleName)) }
+    }
+
+    BackHandler(editing != null) { editing = null }
+    BackHandler(dirty && editing == null) { exitDialog = true }
 
     Scaffold(
         topBar = {
@@ -205,18 +246,20 @@ fun PdfEditorScreen(nav: NavController, path: String, mode: String, startPage: I
                 title = { Text(if (count > 0) t("Page ", "Sayfa ") + "${page + 1}/$count" else "", fontSize = 17.sp) },
                 navigationIcon = { IconButton(onClick = { if (dirty) exitDialog = true else nav.popBackStack() }) { Icon(Icons.Default.Close, null) } },
                 actions = {
-                    IconButton(enabled = undo.isNotEmpty(), onClick = {
-                        redo.add(pages.toMap()); val prev = undo.removeAt(undo.lastIndex); pages.clear(); pages.putAll(prev); selected = -1
+                    IconButton(enabled = undo.isNotEmpty() && editing == null, onClick = {
+                        redo.add(Snap(pages.toMap(), work)); val prev = undo.removeAt(undo.lastIndex); pages.clear(); pages.putAll(prev.pages); selected = -1
+                        if (prev.work != work) switchWork(prev.work)
                     }) { Icon(Icons.AutoMirrored.Filled.Undo, null) }
-                    IconButton(enabled = redo.isNotEmpty(), onClick = {
-                        undo.add(pages.toMap()); val nx = redo.removeAt(redo.lastIndex); pages.clear(); pages.putAll(nx); selected = -1
+                    IconButton(enabled = redo.isNotEmpty() && editing == null, onClick = {
+                        undo.add(Snap(pages.toMap(), work)); val nx = redo.removeAt(redo.lastIndex); pages.clear(); pages.putAll(nx.pages); selected = -1
+                        if (nx.work != work) switchWork(nx.work)
                     }) { Icon(Icons.AutoMirrored.Filled.Redo, null) }
-                    Button(onClick = { saveDialog = true }, enabled = dirty, modifier = Modifier.padding(end = 8.dp)) { Text(t("Save", "Kaydet")) }
+                    Button(onClick = { saveDialog = true }, enabled = dirty && editing == null, modifier = Modifier.padding(end = 8.dp)) { Text(t("Save", "Kaydet")) }
                 }
             )
         },
         bottomBar = {
-            Surface(shadowElevation = 8.dp) {
+            if (editing == null) Surface(shadowElevation = 8.dp) {
                 Column(Modifier.navigationBarsPadding()) {
                     // options row
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -240,7 +283,11 @@ fun PdfEditorScreen(nav: NavController, path: String, mode: String, startPage: I
                                 Icon(Icons.Default.Delete, null); Text(t("Delete", "Sil"))
                             }
                         } else {
-                            Text(hint(tool), Modifier.weight(1f).padding(8.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val h = if (tool == Tool.EDIT_TEXT && blocks?.isEmpty() == true)
+                                t("No editable text on this page (it may be a scanned picture). Run text recognition (OCR) first, or use Whiteout and Add text.",
+                                    "Bu sayfada düzenlenebilir metin yok (taranmış bir resim olabilir). Önce metin tanıma (OCR) yapın ya da Beyazla kapat ve Metin ekle'yi kullanın.")
+                            else if (tool == Tool.EDIT_TEXT && blocks == null) t("Finding the text…", "Metin bulunuyor…") else hint(tool)
+                            Text(h, Modifier.weight(1f).padding(8.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     // tools row
@@ -281,11 +328,14 @@ fun PdfEditorScreen(nav: NavController, path: String, mode: String, startPage: I
                 onAspect = { pageAspect = it },
                 onCommit = { commit(it) },
                 onReplaceNoHistory = { pages[page] = it },
-                onBeginMove = { undo.add(pages.toMap()); redo.clear() },
+                onBeginMove = { undo.add(Snap(pages.toMap(), work)); redo.clear() },
                 onTextAt = { textDialog = it to "" },
-                onEditRegion = { editRegion = it }
+                blocks = if (tool == Tool.EDIT_TEXT) blocks else null,
+                editing = editing,
+                onPickBlock = { editing = it }
             )
-            if (count > 1) {
+            editing?.let { b -> TextEditPanel(b, { editing = null }, { txt -> applyEdit(b, txt) }, Modifier.align(Alignment.BottomCenter)) }
+            if (count > 1 && editing == null) {
                 SmallFloatingActionButton(onClick = { if (page > 0) { page--; selected = -1 } }, Modifier.align(Alignment.CenterStart).padding(6.dp)) {
                     Icon(Icons.Default.ChevronLeft, null)
                 }
@@ -300,33 +350,6 @@ fun PdfEditorScreen(nav: NavController, path: String, mode: String, startPage: I
         TextEntryDialog(init, { textDialog = null }) { txt ->
             textDialog = null
             if (txt.isNotBlank()) { commit(anns + Ann.TextBox(pos, txt, color, textSize)); }
-        }
-    }
-
-    editRegion?.let { rc ->
-        var existing by remember(rc) { mutableStateOf<String?>(null) }
-        var style by remember(rc) { mutableStateOf<TextStyle?>(null) }
-        LaunchedEffect(rc) {
-            withContext(Dispatchers.IO) {
-                style = runCatching { PdfTextEdit.inspect(file, page, rc, password) }.getOrNull()
-                existing = runCatching { RegionText.read(file, page, rc[0], rc[1], rc[2], rc[3], password) }.getOrDefault("")
-            }
-        }
-        if (existing == null) BusyDialog(t("Reading text…", "Metin okunuyor…"))
-        else TextEntryDialog(existing!!, { editRegion = null }, title = t("Edit text", "Metni düzenle")) { txt ->
-            editRegion = null
-            val lines = txt.split('\n').size.coerceAtLeast(1)
-            val heightRel = (rc[3] - rc[1]) / lines
-            val size = (heightRel / pageAspect * 0.78f).coerceIn(0.01f, 0.12f)
-            val st = style
-            val pageW = renderer?.pageSize(page)?.first
-            if (st != null && pageW != null) {
-                // Real edit in the original's size, colour and weight.
-                commit(anns + Ann.TextEdit(rc[0], rc[1], rc[2], rc[3], txt, Color(0xFF000000.toInt() or st.color), (st.sizePt / pageW).coerceIn(0.005f, 0.2f), st.bold, st.italic))
-            } else {
-                // No text layer here (e.g. a scan): cover it and write on top.
-                commit(anns + Ann.Box(rc[0], rc[1], rc[2], rc[3], Color.White) + Ann.TextBox(Offset(rc[0], rc[1]), txt, Color(0xFF111111), size))
-            }
         }
     }
 
@@ -353,7 +376,7 @@ fun PdfEditorScreen(nav: NavController, path: String, mode: String, startPage: I
 
 private fun hint(tool: Tool) = when (tool) {
     Tool.SELECT -> t("Tap an item to select it", "Seçmek için bir öğeye dokunun")
-    Tool.EDIT_TEXT -> t("Drag a box over the text you want to change", "Değiştirmek istediğiniz metnin üzerine bir kutu çizin")
+    Tool.EDIT_TEXT -> t("Tap a paragraph to change its text", "Metnini değiştirmek için bir paragrafa dokunun")
     Tool.WHITEOUT -> t("Drag to cover content with white", "İçeriği beyazla kapatmak için sürükleyin")
     Tool.ERASER -> t("Tap or drag over items to erase", "Silmek için öğelere dokunun veya sürükleyin")
     Tool.IMAGE -> t("Pick an image to insert", "Eklenecek resmi seçin")
@@ -372,18 +395,48 @@ private fun TextEntryDialog(initial: String, onDismiss: () -> Unit, title: Strin
     )
 }
 
+/** The editor for a paragraph's text, docked above the keyboard; the page shows the real result after Done. */
+@Composable
+private fun TextEditPanel(b: TextBlock, onCancel: () -> Unit, onDone: (String) -> Unit, modifier: Modifier) {
+    var v by remember(b) { mutableStateOf(b.editText) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(b) { runCatching { focus.requestFocus() } }
+    Surface(modifier.fillMaxWidth().imePadding(), tonalElevation = 6.dp, shadowElevation = 12.dp, shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(14.dp).clip(CircleShape).background(Color(0xFF000000.toInt() or b.color)).border(1.dp, Color.LightGray, CircleShape))
+                Spacer(Modifier.width(8.dp))
+                Text(listOf(b.style.fontName.substringBefore('-').ifBlank { t("Text", "Metin") }, "${Math.round(b.size * 10) / 10f} pt",
+                    if (b.bold) t("bold", "kalın") else null, if (b.italic) t("italic", "italik") else null).filterNotNull().joinToString(" · "),
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
+            OutlinedTextField(v, { v = it }, Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 64.dp, max = 220.dp).focusRequester(focus),
+                textStyle = LocalTextStyle.current.copy(
+                    fontFamily = when (b.style.family) { FontFamily.SERIF -> androidx.compose.ui.text.font.FontFamily.Serif
+                        FontFamily.MONO -> androidx.compose.ui.text.font.FontFamily.Monospace; else -> androidx.compose.ui.text.font.FontFamily.SansSerif },
+                    fontWeight = if (b.bold) FontWeight.Bold else FontWeight.Normal, fontStyle = if (b.italic) FontStyle.Italic else FontStyle.Normal))
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onCancel) { Text(t("Cancel", "İptal")) }
+                Spacer(Modifier.weight(1f))
+                Button(onClick = { onDone(v) }) { Icon(Icons.Default.Check, null); Spacer(Modifier.width(6.dp)); Text(t("Done", "Bitti")) }
+            }
+        }
+    }
+}
+
 @Composable
 private fun EditablePage(
     r: PageRenderer, index: Int, anns: List<Ann>, tool: Tool, color: Color, width: Float, textSize: Float, selected: Int,
     onSelect: (Int) -> Unit, onAspect: (Float) -> Unit, onCommit: (List<Ann>) -> Unit, onReplaceNoHistory: (List<Ann>) -> Unit,
-    onBeginMove: () -> Unit, onTextAt: (Offset) -> Unit, onEditRegion: (FloatArray) -> Unit
+    onBeginMove: () -> Unit, onTextAt: (Offset) -> Unit,
+    blocks: List<TextBlock>?, editing: TextBlock?, onPickBlock: (TextBlock) -> Unit
 ) {
     val (pw, ph) = remember(index) { r.pageSize(index) }
     var box by remember { mutableStateOf(IntSize.Zero) }
     val density = LocalDensity.current
     val aspect = pw / ph // h units per w unit = w/h
     LaunchedEffect(index) { onAspect(aspect) }
-    val bmp by produceState<Bitmap?>(null, index, box.width) {
+    val bmp by produceState<Bitmap?>(null, r, index, box.width) {
         if (box.width > 0) value = withContext(Dispatchers.IO) { runCatching { r.render(index, (box.width * 1.6f).toInt()) }.getOrNull() }
     }
     // live gesture state
@@ -392,6 +445,7 @@ private fun EditablePage(
     var downAt by remember { mutableStateOf(Offset.Zero) }
     val currentAnns by rememberUpdatedState(anns)
     val currentSelected by rememberUpdatedState(selected)
+    val currentBlocks by rememberUpdatedState(blocks)
 
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 44.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
         val maxW = constraints.maxWidth.toFloat(); val maxH = constraints.maxHeight.toFloat()
@@ -414,6 +468,12 @@ private fun EditablePage(
                             val p = rel(pos)
                             when (tool) {
                                 Tool.TEXT -> onTextAt(p)
+                                Tool.EDIT_TEXT -> {
+                                    // The smallest paragraph under the finger (a little slack around each one).
+                                    val pad = 0.008f
+                                    currentBlocks?.filter { b -> p.x in (b.rect.left - pad)..(b.rect.right + pad) && p.y in (b.rect.top - pad)..(b.rect.bottom + pad) }
+                                        ?.minByOrNull { b -> b.rect.width() * b.rect.height() }?.let(onPickBlock)
+                                }
                                 Tool.SELECT -> onSelect(hit(p))
                                 Tool.ERASER -> { val i = hit(p); if (i >= 0) onCommit(currentAnns.filterIndexed { j, _ -> j != i }) }
                                 Tool.PEN, Tool.HIGHLIGHT -> onCommit(currentAnns + Ann.Stroke(listOf(p), color, width, tool == Tool.HIGHLIGHT))
@@ -432,7 +492,7 @@ private fun EditablePage(
                                 when (tool) {
                                     Tool.PEN, Tool.HIGHLIGHT -> live = Ann.Stroke(listOf(start, rel(o)), color, width, tool == Tool.HIGHLIGHT)
                                     Tool.UNDERLINE, Tool.STRIKE -> live = Ann.Line(start, start, color, width)
-                                    Tool.WHITEOUT, Tool.EDIT_TEXT -> live = Ann.Box(start.x, start.y, start.x, start.y, Color.White)
+                                    Tool.WHITEOUT -> live = Ann.Box(start.x, start.y, start.x, start.y, Color.White)
                                     Tool.RECT -> live = Ann.Box(start.x, start.y, start.x, start.y, color, stroke = true, width = 0.004f)
                                     Tool.SELECT -> {
                                         val sel = currentSelected
@@ -482,7 +542,6 @@ private fun EditablePage(
                                 val l = live; live = null
                                 when {
                                     l == null -> {}
-                                    tool == Tool.EDIT_TEXT && l is Ann.Box -> if (l.r - l.l > 0.01f && l.b - l.t > 0.005f) onEditRegion(floatArrayOf(l.l, l.t, l.r, l.b))
                                     l is Ann.Box && (l.r - l.l < 0.005f || l.b - l.t < 0.003f) -> {}
                                     else -> onCommit(currentAnns + l)
                                 }
@@ -492,8 +551,15 @@ private fun EditablePage(
                     }
             ) {
                 drawIntoCanvas { c -> drawAnnotations(c.nativeCanvas, anns + listOfNotNull(live), size.width, size.height) }
-                live?.let { if (tool == Tool.EDIT_TEXT && it is Ann.Box) drawRect(Color(0xFF1A73E8), Offset(it.l * size.width, it.t * size.height),
-                    Size((it.r - it.l) * size.width, (it.b - it.t) * size.height), style = Stroke(2.dp.toPx())) }
+                // Edit text: a thin dashed frame around each paragraph; the one being edited is tinted.
+                blocks?.forEach { b ->
+                    val o = Offset(b.rect.left * size.width - 3, b.rect.top * size.height - 2)
+                    val sz = Size(b.rect.width() * size.width + 6, b.rect.height() * size.height + 4)
+                    if (b === editing) {
+                        drawRect(Color(0x331A73E8), o, sz)
+                        drawRect(Color(0xFF1A73E8), o, sz, style = Stroke(2.dp.toPx()))
+                    } else drawRect(Color(0x991A73E8), o, sz, style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))))
+                }
                 anns.getOrNull(selected)?.let { a ->
                     val b = a.bounds(aspect)
                     val tl = Offset(b.left * size.width - 6, b.top * size.height - 6)

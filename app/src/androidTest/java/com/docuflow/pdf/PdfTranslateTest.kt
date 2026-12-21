@@ -55,6 +55,39 @@ class PdfTranslateTest {
         assertTrue("columns are separate boxes", blocks[3].x0 > blocks[2].x1)
     }
 
+    private fun asset(name: String): File {
+        val out = File(dir, name)
+        InstrumentationRegistry.getInstrumentation().context.assets.open(name).use { i -> java.io.FileOutputStream(out).use { i.copyTo(it) } }
+        return out
+    }
+
+    /** A real web page: every paragraph is replaced in place, in the page's own look, without white boxes. */
+    @Test fun translatesAWebPageInPlace() {
+        val src = asset("text_chrome.pdf"); val out = File(dir, "chrome_en.pdf")
+        val en = mapOf(Texts.TITLE to "Cancellation policy", "Widerrufsrecht" to "Right of withdrawal",
+            Texts.P1 to "You have the right to withdraw from this contract within fourteen days without giving any reason. " +
+                "The withdrawal period is fourteen days from the day on which you or a third party named by you, who is not the carrier, took possession of the last goods.",
+            Texts.P3 to "To meet the withdrawal deadline, it is sufficient for you to send your notice before the withdrawal period has expired.",
+            "Folgen des Widerrufs" to "Effects of withdrawal",
+            Texts.C1 to "The right of withdrawal does not apply to sealed goods that are not suitable for return for health or hygiene reasons once their seal has been removed.",
+            "Artikel" to "Item", "Menge" to "Quantity", "Preis" to "Price", "Pflegecreme" to "Care cream")
+        val blocks = PDDocument.load(src).use { PdfTranslate.blocks(it) }.filter { it.page == 0 }
+        val tr = blocks.map { en[it.text] ?: it.text.uppercase() }
+        PageRenderer.open(src).use { r -> PdfTranslate.write(src, out, null, blocks, tr) { pi, w -> r.render(pi, w) } }
+        File(ctx.getExternalFilesDir(null), "test-out").apply { mkdirs() }.let { out.copyTo(File(it, "translate_chrome.pdf"), true) }
+        val text = PDDocument.load(out).use { PDFTextStripper().apply { startPage = 1; endPage = 1 }.getText(it) }.replace(Regex("\\s+"), " ")
+        listOf("Cancellation policy", "Right of withdrawal", "took possession of the last goods.", "Quantity", "Care cream").forEach { assertTrue("missing $it", text.contains(it)) }
+        assertFalse(text, text.contains("binnen vierzehn Tagen ohne Angabe") || text.contains("Widerrufsbelehrung"))
+        // The heading keeps its yellow band: no white box where the German title was.
+        val title = blocks.first { it.text == Texts.TITLE }.rect
+        val bmp = PageRenderer.open(out).use { it.render(0, 1190) }
+        var white = 0
+        for (x in (title.left * bmp.width).toInt() until (title.right * bmp.width).toInt()) for (y in (title.top * bmp.height).toInt() until (title.bottom * bmp.height).toInt()) {
+            val p = bmp.getPixel(x, y); if (Color.red(p) > 245 && Color.green(p) > 245 && Color.blue(p) > 245) white++
+        }
+        assertEquals(0, white)
+    }
+
     @Test fun writesTranslationInPlace() {
         val src = sample(); val out = File(dir, "out.pdf")
         val blocks = PDDocument.load(src).use { PdfTranslate.blocks(it) }
