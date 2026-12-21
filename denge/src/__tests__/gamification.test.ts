@@ -1,3 +1,4 @@
+import { describe, expect, it } from '@jest/globals';
 import { buildHealthDay, isWearable, resolveBurned } from '../lib/burned';
 import { BADGES, computeStreak, computeXp, earnedBadgeIds, levelFor, plotFor, type Stats } from '../lib/gamification';
 import { generateLocalPlan, swapMeal } from '../lib/mealPlanner';

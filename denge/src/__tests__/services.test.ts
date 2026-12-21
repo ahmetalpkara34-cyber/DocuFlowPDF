@@ -1,3 +1,4 @@
+import { describe, expect, it, jest } from '@jest/globals';
 import { AiError, analyzeFoodPhoto, generateAiPlan, normalizePhotoResult, parseJsonText } from '../lib/ai';
 import { LookupError, lookupBarcode, nutrientsForGrams, parseOffProduct } from '../lib/openFoodFacts';
 
@@ -69,7 +70,7 @@ describe('AI', () => {
 
   it('falls back to the next model on quota errors', async () => {
     const f = jest
-      .fn()
+      .fn<(url: string, init: any) => Promise<Response>>()
       .mockResolvedValueOnce(json(429, { error: 'quota' }))
       .mockResolvedValueOnce(geminiReply({ isFood: true, items: [{ name: 'Simit', portion: '1 adet', grams: 110, kcal: 320, protein: 10, carbs: 55, fat: 7, confidence: 0.9 }] }));
     const r = await analyzeFoodPhoto({ apiKey: 'k', models: ['m1', 'm2'] }, 'abc', '', f as unknown as typeof fetch);
@@ -88,7 +89,7 @@ describe('AI', () => {
 
   it('retries without schema on a 400 and detects bad keys', async () => {
     const f = jest
-      .fn()
+      .fn<(url: string, init: any) => Promise<Response>>()
       .mockResolvedValueOnce(json(400, { error: { message: 'Unknown name responseJsonSchema' } }))
       .mockResolvedValueOnce(geminiReply({ isFood: true, items: [] }));
     await analyzeFoodPhoto({ apiKey: 'k', models: ['m1'] }, 'x', '', f as unknown as typeof fetch);

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "denge",
+    "name": "Denge",
     "slug": "denge",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -8,19 +8,35 @@
     "scheme": "denge",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "bundleIdentifier": "com.denge.kalori",
+      "supportsTablet": true,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
+      "package": "com.denge.kalori",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#E8F5EC",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.health.READ_ACTIVE_CALORIES_BURNED",
+        "android.permission.health.READ_TOTAL_CALORIES_BURNED",
+        "android.permission.health.READ_STEPS",
+        "android.permission.health.READ_EXERCISE",
+        "android.permission.health.READ_WEIGHT",
+        "android.permission.health.WRITE_HYDRATION",
+        "android.permission.health.WRITE_NUTRITION",
+        "android.permission.health.WRITE_WEIGHT"
+      ],
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "output": "server",
+      "output": "single",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
@@ -28,14 +44,53 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
+          "backgroundColor": "#E8F5EC",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "imageWidth": 96,
+          "dark": { "backgroundColor": "#0E1113" }
         }
       ],
       "expo-secure-store",
-      "expo-build-properties",
-      "expo-sharing"
+      [
+        "expo-build-properties",
+        {
+          "android": { "minSdkVersion": 26 }
+        }
+      ],
+      "expo-sharing",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Denge, yemeğinin fotoğrafını çekmek ve ürün barkodlarını taramak için kamerayı kullanır.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Denge, galerindeki yemek fotoğraflarının kalorisini hesaplamak için fotoğraflarına erişir.",
+          "cameraPermission": "Denge, yemeğinin fotoğrafını çekmek için kamerayı kullanır.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#16A34A",
+          "defaultChannel": "reminders"
+        }
+      ],
+      [
+        "@kingstinct/react-native-healthkit",
+        {
+          "NSHealthShareUsageDescription": "Denge, akıllı saatinin ve telefonunun ölçtüğü yakılan kaloriyi, adımlarını, antrenmanlarını ve kilonu okuyarak günlük kalori dengeni hesaplar.",
+          "NSHealthUpdateUsageDescription": "Denge, eklediğin su, yemek ve kilo kayıtlarını Apple Sağlık’a yazar; böylece saatinde ve diğer uygulamalarda da görünür.",
+          "background": false
+        }
+      ],
+      "react-native-health-connect"
     ],
     "experiments": {
       "typedRoutes": true,

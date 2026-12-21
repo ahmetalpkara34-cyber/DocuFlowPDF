@@ -1,3 +1,4 @@
+import { describe, expect, it } from '@jest/globals';
 import { activityKcal, kcalFor } from '../lib/activities';
 import { addDays, dayKey, diffDays, formatDayTitle } from '../lib/date';
 import { fmtDec, fmtInt, normalizeTr, parseNum } from '../lib/format';
