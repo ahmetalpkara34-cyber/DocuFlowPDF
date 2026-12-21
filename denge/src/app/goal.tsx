@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 
 import { Banner, Button, Card, Chips, Input, Screen, T } from '../components/ui';
@@ -20,8 +20,10 @@ export default function GoalScreen() {
   const addWeight = useStore((s) => s.addWeight);
   const { goal: gp } = useGamification();
   const [weight, setWeight] = useState(fmtDec(profile.weightKg).replace(',', '.'));
-  const [kind, setKind] = useState<Kind>('lose');
-  const [change, setChange] = useState('2');
+  const params = useLocalSearchParams<{ kg?: string }>();
+  const suggested = params.kg ? Number(params.kg) : NaN;
+  const [kind, setKind] = useState<Kind>(Number.isFinite(suggested) && suggested > 0 ? 'gain' : 'lose');
+  const [change, setChange] = useState(Number.isFinite(suggested) && suggested !== 0 ? String(Math.abs(suggested)) : '2');
 
   const w = parseNum(weight) || profile.weightKg;
   const delta = kind === 'keep' ? 0 : (kind === 'lose' ? -1 : 1) * Math.abs(parseNum(change) || 0);
@@ -38,6 +40,7 @@ export default function GoalScreen() {
   return (
     <Screen title="Aylık hedef">
       <T dim>Önümüzdeki 30 gün için hedefini seç. Günlük kalori hedefin buna göre ayarlanır.</T>
+      {Number.isFinite(suggested) ? <Banner icon="trail-sign" text="Genel hedefine göre bu ay için sağlıklı bir adım önerdik." /> : null}
       <Input label="Şu anki kilon" value={weight} onChangeText={setWeight} keyboardType="decimal-pad" suffix="kg" />
       <Chips
         options={[
@@ -82,6 +85,7 @@ export default function GoalScreen() {
       ) : null}
       {existing ? <Banner text="Mevcut hedefin geçmişe kaydedilip yenisi başlayacak." /> : null}
       <Button title="Hedefi kaydet" icon="flag" onPress={save} />
+      <Button title="Genel hedef ve alışkanlıklar" variant="ghost" icon="trophy-outline" onPress={() => router.replace('/goals')} />
     </Screen>
   );
 }

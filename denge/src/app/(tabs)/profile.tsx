@@ -2,15 +2,18 @@ import { File, Paths } from 'expo-file-system';
 import { router } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 
+import { AvatarView } from '../../components/Avatar';
 import { confirm, info } from '../../components/confirm';
+import { WaterGoalInput } from '../../components/water';
 import { Button, Card, Chips, H, Input, ListItem, Row, Screen, T } from '../../components/ui';
 import { useTargets } from '../../hooks/useDerived';
 import { fmtDec, fmtInt, parseNum } from '../../lib/format';
 import { bmi, bmiLabel, recommendedWaterMl, type Sex } from '../../lib/nutrition';
 import { exportData, useStore, type ColorMode } from '../../store';
 import { getProviders } from '../../health';
+import { useColors } from '../../theme';
 
 export default function Profile() {
   const profile = useStore((s) => s.profile);
@@ -25,12 +28,13 @@ export default function Profile() {
   const importData = useStore((s) => s.importData);
   const resetAll = useStore((s) => s.resetAll);
   const t = useTargets();
+  const avatar = useStore((s) => s.avatar);
+  const c = useColors();
   const [edit, setEdit] = useState(false);
   const [name, setName] = useState(profile.name);
   const [birth, setBirth] = useState(String(profile.birthYear));
   const [height, setHeight] = useState(String(profile.heightCm));
   const [sex, setSex] = useState<Sex>(profile.sex);
-  const [water, setWater] = useState(waterGoal ? String(waterGoal) : '');
 
   const b = bmi(profile.weightKg, profile.heightCm);
   const providerName = getProviders().find((p) => p.id === health.provider)?.name;
@@ -70,11 +74,21 @@ export default function Profile() {
 
       <Card>
         <Row>
-          <Text style={{ fontSize: 40 }}>{profile.sex === 'female' ? '👩' : '👨'}</Text>
+          <Pressable onPress={() => router.push('/avatar')} accessibilityLabel="Avatarını düzenle">
+            <AvatarView size={64} />
+            <View style={{ position: 'absolute', right: -2, bottom: -2, backgroundColor: c.primary, borderRadius: 12, width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ fontSize: 12 }}>✏️</Text>
+            </View>
+          </Pressable>
           <View style={{ flex: 1 }}>
             <T size={18} weight="800">
               {profile.name || 'Sen'}
             </T>
+            {avatar.motto ? (
+              <T size={13} color={c.primary} weight="600">
+                {avatar.motto}
+              </T>
+            ) : null}
             <T dim>
               {new Date().getFullYear() - profile.birthYear} yaş · {profile.heightCm} cm · {fmtDec(profile.weightKg)} kg
             </T>
@@ -84,6 +98,7 @@ export default function Profile() {
           </View>
           <Button title={edit ? 'Kapat' : 'Düzenle'} small variant="secondary" onPress={() => setEdit((e) => !e)} />
         </Row>
+        <Button title="🎨 Avatarını düzenle" small variant="secondary" onPress={() => router.push('/avatar')} />
         {edit ? (
           <View style={{ gap: 10 }}>
             <Input label="Ad" value={name} onChangeText={setName} />
@@ -122,14 +137,10 @@ export default function Profile() {
             {t.proteinG} / {t.carbsG} / {t.fatG} g
           </T>
         </Row>
-        <Input
-          label={`Su hedefi (boş = önerilen ${fmtInt(recommendedWaterMl(profile.weightKg))} ml)`}
-          value={water}
-          onChangeText={setWater}
-          onEndEditing={() => setWaterGoal(parseNum(water) >= 500 ? Math.round(parseNum(water)) : null)}
-          keyboardType="number-pad"
-          suffix="ml"
-        />
+        <T size={13} dim weight="600">
+          💧 Günlük su hedefi (şu an {fmtDec(t.waterMl / 1000, 2)} L)
+        </T>
+        <WaterGoalInput initialMl={waterGoal ?? recommendedWaterMl(profile.weightKg)} recommendedMl={recommendedWaterMl(profile.weightKg)} onChange={(ml) => ml && setWaterGoal(ml)} />
         <T size={13} dim weight="600">
           Yaktığın kalorinin ne kadarı yeme hakkına eklensin?
         </T>
@@ -151,7 +162,7 @@ export default function Profile() {
       <Card>
         <ListItem icon="watch" title="Akıllı saat ve sağlık uygulamaları" subtitle={health.connected ? `Bağlı: ${providerName ?? health.provider}` : 'Bağlı değil'} onPress={() => router.push('/health')} />
         <ListItem icon="notifications" title="Hatırlatmalar" subtitle="Su, öğün ve seri hatırlatmaları" onPress={() => router.push('/reminders')} />
-        <ListItem icon="sparkles" title="Yapay zekâ" subtitle="Fotoğraf analizi ve yemek planı (ücretsiz)" onPress={() => router.push('/ai-settings')} />
+        <ListItem icon="sparkles" title="Akıllı özellikler" subtitle="Fotoğraf analizi ve özel menü (ücretsiz)" onPress={() => router.push('/ai-settings')} />
         <ListItem icon="flag" title="Aylık hedef" subtitle="Hedefini değiştir" onPress={() => router.push('/goal')} />
       </Card>
 

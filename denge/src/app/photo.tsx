@@ -102,7 +102,7 @@ export default function Photo() {
             Tabağının fotoğrafını çek
           </T>
           <T dim center>
-            Yapay zekâ yemekleri tanır, porsiyonu ve kalorisini tahmin eder. Sonra istediğin gibi düzeltebilirsin.
+            Uygulama yemekleri tanır, porsiyonu ve kalorisini tahmin eder. Sonra istediğin gibi düzeltebilirsin.
           </T>
         </Card>
       )}
@@ -111,9 +111,9 @@ export default function Photo() {
         <Button title="Galeriden" icon="images" variant="secondary" onPress={() => pick(false)} style={{ flex: 1 }} />
       </Row>
       <Input value={hint} onChangeText={setHint} placeholder="İpucu (isteğe bağlı): ör. “yarım porsiyon, zeytinyağlı”" />
-      {busy ? <Banner icon="sparkles" text="Yapay zekâ tabağını inceliyor…" /> : null}
+      {busy ? <Banner icon="sparkles" text="Tabağın inceleniyor…" /> : null}
       {error ? <Banner tone="warning" text={error.text} /> : null}
-      {error?.key ? <Button title="Ücretsiz yapay zekâ anahtarı ekle" variant="secondary" icon="key" onPress={() => router.push('/ai-settings')} /> : null}
+      {error?.key ? <Button title="Ücretsiz anahtar ekle" variant="secondary" icon="key" onPress={() => router.push('/ai-settings')} /> : null}
       {b64 && !busy && (error || items) ? <Button title="Tekrar analiz et" variant="ghost" icon="refresh" onPress={() => analyze()} /> : null}
 
       {items?.length ? (

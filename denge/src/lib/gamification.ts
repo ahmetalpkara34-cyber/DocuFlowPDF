@@ -130,7 +130,7 @@ export const BADGES: Badge[] = [
   { id: 'streak-14', emoji: '💪', title: 'Kararlı', desc: '14 günlük seri', check: (s) => s.bestStreak >= 14, card: 'İki hafta boyunca kendine söz verdin ve tuttun. Bu gerçek bir güç. Sevdiğin birine bunu anlat, birlikte sevinin! 🤗' },
   { id: 'streak-30', emoji: '🏅', title: 'Bir Ay', desc: '30 günlük seri', check: (s) => s.bestStreak >= 30, card: 'Otuz gün! Artık bu bir alışkanlık. Bahçende bir ağaç büyüdü; kendine sakin bir akşam ve güzel bir film ısmarla. 🌳' },
   { id: 'streak-100', emoji: '👑', title: 'Efsane', desc: '100 günlük seri', check: (s) => s.bestStreak >= 100, card: 'Yüz gün... Bu inanılmaz bir istikrar. Aynaya bak ve kendine teşekkür et. Sen bunu hak ediyorsun. 👑' },
-  { id: 'photo-1', emoji: '📸', title: 'Gözü Pek', desc: 'Fotoğrafla ilk yemeğini ekle', check: (s) => s.photos >= 1, card: 'Yapay zekâ ile ilk tabağını taradın! Teknolojiyle sağlıklı yaşam bir arada. 📸' },
+  { id: 'photo-1', emoji: '📸', title: 'Gözü Pek', desc: 'Fotoğrafla ilk yemeğini ekle', check: (s) => s.photos >= 1, card: 'Fotoğrafla ilk tabağını taradın! Teknolojiyle sağlıklı yaşam bir arada. 📸' },
   { id: 'photo-25', emoji: '🎞️', title: 'Yemek Fotoğrafçısı', desc: '25 yemeği fotoğrafla ekle', check: (s) => s.photos >= 25, card: 'Tabakların artık bir albüm! En sevdiğin sağlıklı tarifi bir arkadaşınla paylaş. 🍽️' },
   { id: 'barcode-1', emoji: '🏷️', title: 'Etiket Dedektifi', desc: 'İlk barkodu tara', check: (s) => s.barcodes >= 1, card: 'Etiket okumak, kendine gösterdiğin özenin bir parçası. Harika başlangıç! 🔎' },
   { id: 'barcode-20', emoji: '🛒', title: 'Bilinçli Alışverişçi', desc: '20 ürün tara', check: (s) => s.barcodes >= 20, card: 'Artık markette neyi neden seçtiğini biliyorsun. Bu bir süper güç! 🛒' },

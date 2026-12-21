@@ -4,10 +4,12 @@ import { useWindowDimensions, View } from 'react-native';
 
 import { BarChart, Legend, LineChart } from '../../components/charts';
 import { confirm } from '../../components/confirm';
-import { Banner, Bar, Button, Card, H, Input, ListItem, Row, Screen, Spacer, T } from '../../components/ui';
+import { Banner, Bar, Button, Card, H, IconButton, Input, ListItem, Row, Screen, Spacer, T } from '../../components/ui';
 import { useGamification, useTargets, useToday } from '../../hooks/useDerived';
 import { addDays, formatShortDate, WEEKDAYS_SHORT, weekdayMonFirst } from '../../lib/date';
 import { fmtDec, fmtInt, parseNum } from '../../lib/format';
+import { habitProgress } from '../../lib/habits';
+import { longGoalProgress } from '../../lib/nutrition';
 import { logWeight } from '../../services/actions';
 import { useStore } from '../../store';
 import { useColors } from '../../theme';
@@ -24,6 +26,10 @@ export default function Progress() {
   const removeWeight = useStore((s) => s.removeWeight);
   const history = useStore((s) => s.goalHistory);
   const current = useStore((s) => s.profile.weightKg);
+  const long = useStore((s) => s.longGoal);
+  const habitGoals = useStore((s) => s.habits);
+  const lp = long ? longGoalProgress(long, current) : null;
+  const habits = habitProgress(habitGoals, byDay, today);
   const [w, setW] = useState('');
 
   const week = useMemo(
@@ -99,6 +105,81 @@ export default function Progress() {
           <Button title="Aylık hedef belirle" onPress={() => router.push('/goal')} />
         </Card>
       )}
+
+      {long && lp ? (
+        <Card>
+          <Row>
+            <H>🏔️ Genel hedef</H>
+            <Spacer />
+            <IconButton icon="create-outline" onPress={() => router.push('/goals')} label="Genel hedefi düzenle" />
+          </Row>
+          <Row>
+            <T weight="800">{fmtDec(long.startWeight)} kg</T>
+            <Spacer />
+            <T size={20} weight="800" color={c.primary}>
+              %{fmtInt(lp.percent)}
+            </T>
+            <Spacer />
+            <T weight="800">{fmtDec(long.targetWeight)} kg</T>
+          </Row>
+          <View>
+            <Bar value={lp.percent} max={100} height={14} />
+            <Row style={{ justifyContent: 'space-between', marginTop: 4 }}>
+              {[0, 25, 50, 75, 100].map((m) => (
+                <T key={m} size={12} dim={lp.percent < m}>
+                  {m === 0 ? '🚩' : lp.percent >= m ? (m === 100 ? '🏆' : '⭐') : '○'}
+                </T>
+              ))}
+            </Row>
+          </View>
+          {lp.achieved ? (
+            <Banner tone="success" text="Genel hedefine ulaştın! Bu büyük bir başarı. 🏆 Yeni bir hedef belirleyebilir ya da kilonu korumaya odaklanabilirsin." />
+          ) : (
+            <>
+              <T dim>
+                {fmtDec(lp.remainingKg)} kg kaldı · sağlıklı tempoyla yaklaşık {lp.monthsLeft} ay.
+              </T>
+              {!goal ? (
+                <Button
+                  title={`Bu ay ${fmtDec(Math.abs(lp.nextMonthKg))} kg ${lp.nextMonthKg < 0 ? 'ver' : 'al'}`}
+                  small
+                  variant="secondary"
+                  icon="flag"
+                  onPress={() => router.push({ pathname: '/goal', params: { kg: String(lp.nextMonthKg) } })}
+                />
+              ) : null}
+            </>
+          )}
+        </Card>
+      ) : null}
+
+      <Card>
+        <Row>
+          <H>✨ Bu haftaki hedeflerin</H>
+          <Spacer />
+          <IconButton icon="create-outline" onPress={() => router.push('/goals')} label="Hedefleri düzenle" />
+        </Row>
+        {habits.length ? (
+          habits.map((h) => (
+            <View key={h.id} style={{ gap: 4 }}>
+              <Row>
+                <T style={{ flex: 1 }}>
+                  {h.emoji} {h.title}
+                </T>
+                <T weight="700" color={h.complete ? c.success : c.text}>
+                  {h.complete ? '✅' : `${h.done}/${h.target} ${h.unit}`}
+                </T>
+              </Row>
+              <Bar value={h.done} max={h.target} height={8} />
+            </View>
+          ))
+        ) : (
+          <>
+            <T dim>Kilonun yanında küçük alışkanlıklar da edin: haftada 3 gün hareket, her gün su, 10.000 adım…</T>
+            <Button title={long ? 'Alışkanlık hedefi ekle' : 'Genel hedef ve alışkanlık ekle'} variant="secondary" icon="add" onPress={() => router.push('/goals')} />
+          </>
+        )}
+      </Card>
 
       <Card>
         <H>Kilo</H>

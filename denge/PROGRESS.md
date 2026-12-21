@@ -5,8 +5,9 @@
 - [x] Veri deposu (zustand) + ekranlar (web'de uçtan uca test edildi)
 - [x] Yerel entegrasyon kodu (HealthKit, Health Connect, Huawei, bildirimler, kamera/barkod)
 - [x] Android prebuild + APK derlemesi (assembleRelease başarılı)
-- [x] Doğrulama: tsc, eslint, jest (44 test), expo-doctor (20/20)
+- [x] Doğrulama: tsc, eslint, jest (50 test), expo-doctor (20/20)
 - [x] README
+- [x] 2. tur: su hedefi sınırları (1,5–5 L), su azaltma, mavi su bardakları, genel hedef + alışkanlıklar, avatar düzenleyici, menü isteğe bağlı, kurulumda zorunlu su adımı + kullanım rehberi
 
 ## Doğrulanamayanlar
 - iOS derlemesi (Mac/Xcode gerekir)

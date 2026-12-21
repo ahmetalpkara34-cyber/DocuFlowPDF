@@ -34,7 +34,7 @@ export function aiAvailable(cfg: AiConfig): boolean {
 type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
 
 async function generate(cfg: AiConfig, parts: Part[], schema: object, fetchImpl: typeof fetch): Promise<unknown> {
-  if (!aiAvailable(cfg)) throw new AiError('no-key', 'Yapay zekâ anahtarı eklenmemiş.');
+  if (!aiAvailable(cfg)) throw new AiError('no-key', 'Anahtar eklenmemiş.');
   const models = cfg.models?.length ? cfg.models : DEFAULT_MODELS;
   const makeBody = (withSchema: boolean) => ({
     contents: [{ role: 'user', parts }],
@@ -44,7 +44,7 @@ async function generate(cfg: AiConfig, parts: Part[], schema: object, fetchImpl:
       temperature: 0.2,
     },
   });
-  let lastErr: AiError = new AiError('network', 'Yapay zekâya ulaşılamadı.');
+  let lastErr: AiError = new AiError('network', 'Sunucuya ulaşılamadı. İnternet bağlantını kontrol et.');
   let withSchema = true;
   for (let i = 0; i < models.length; i++) {
     const model = models[i];
@@ -69,7 +69,7 @@ async function generate(cfg: AiConfig, parts: Part[], schema: object, fetchImpl:
     if (status === 400 || status === 401 || status === 403) {
       const text = await res.text().catch(() => '');
       if (/api.?key|permission|unauthenticated/i.test(text) || status !== 400) {
-        throw new AiError('invalid-key', 'Yapay zekâ anahtarı geçersiz. Ayarlardan kontrol et.');
+        throw new AiError('invalid-key', 'Anahtar geçersiz. Ayarlardan kontrol et.');
       }
       lastErr = new AiError('bad-response', 'İstek kabul edilmedi.');
       if (withSchema) {
@@ -79,9 +79,9 @@ async function generate(cfg: AiConfig, parts: Part[], schema: object, fetchImpl:
       }
       continue;
     }
-    if (status === 429) lastErr = new AiError('quota', 'Ücretsiz günlük yapay zekâ kotası doldu. Biraz sonra tekrar dene.');
+    if (status === 429) lastErr = new AiError('quota', 'Ücretsiz günlük kota doldu. Biraz sonra tekrar dene.');
     else if (status === 404) lastErr = new AiError('bad-response', 'Model bulunamadı.');
-    else lastErr = new AiError('network', `Yapay zekâ servisi yanıt vermedi (${status}).`);
+    else lastErr = new AiError('network', `Servis yanıt vermedi (${status}).`);
   }
   throw lastErr;
 }
@@ -90,7 +90,7 @@ export function extractText(json: unknown): string {
   const j = json as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
   const parts = j?.candidates?.[0]?.content?.parts ?? [];
   const text = parts.map((p) => p.text ?? '').join('');
-  if (!text) throw new AiError('bad-response', 'Yapay zekâ boş yanıt verdi.');
+  if (!text) throw new AiError('bad-response', 'Boş yanıt geldi, tekrar dene.');
   return text;
 }
 
@@ -108,7 +108,7 @@ export function parseJsonText(text: string): unknown {
         /* fall through */
       }
     }
-    throw new AiError('bad-response', 'Yapay zekâ yanıtı okunamadı.');
+    throw new AiError('bad-response', 'Yanıt okunamadı, tekrar dene.');
   }
 }
 
@@ -290,7 +290,7 @@ export function normalizePlan(raw: unknown, targetKcal: number): MealPlan {
       return { meals, total: sumNutrients(meals) };
     })
     .filter((d) => d.meals.length > 0);
-  if (!days.length) throw new AiError('bad-response', 'Yapay zekâ geçerli bir plan üretemedi.');
+  if (!days.length) throw new AiError('bad-response', 'Geçerli bir menü oluşturulamadı, tekrar dene.');
   return { createdAt: new Date().toISOString(), source: 'ai', targetKcal, days, note: typeof r.note === 'string' ? r.note : undefined };
 }
 

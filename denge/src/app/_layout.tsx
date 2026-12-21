@@ -76,6 +76,8 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="photo" options={{ presentation: 'modal' }} />
           <Stack.Screen name="barcode" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="avatar" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="goals" options={{ presentation: 'modal' }} />
         </Stack>
         <Celebration />
       </ThemeProvider>

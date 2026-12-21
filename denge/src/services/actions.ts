@@ -41,6 +41,21 @@ export function logWater(ml: number, day: DayKey = dayKey()) {
   changed();
 }
 
+/** Lowers today's water (e.g. a mistaken tap); also removes / rewrites the health-app records. */
+export function reduceWater(ml: number, day: DayKey = dayKey()) {
+  const { removed, shortened } = useStore.getState().subtractWater(day, ml);
+  const p = writer();
+  if (p) {
+    const ids = [...removed, ...(shortened ? [shortened.before] : [])].flatMap((w) => w.healthIds ?? []);
+    if (ids.length) p.deleteRecords('water', ids).catch(() => {});
+    if (shortened)
+      p.writeWater(shortened.after.ml, new Date(shortened.after.time))
+        .then((nid) => nid.length && useStore.getState().updateWater(day, shortened.after.id, { healthIds: nid }))
+        .catch(() => {});
+  }
+  changed();
+}
+
 export function undoWater(day: DayKey = dayKey()) {
   const removed = useStore.getState().removeLastWater(day);
   if (removed?.healthIds?.length) writer()?.deleteRecords('water', removed.healthIds).catch(() => {});

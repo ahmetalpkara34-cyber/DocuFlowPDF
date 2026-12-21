@@ -73,6 +73,74 @@ export function recommendedWaterMl(weightKg: number): number {
   return clamp(Math.round((weightKg * 33) / 250) * 250, 1500, 4000);
 }
 
+export const WATER_MIN_ML = 1500;
+export const WATER_MAX_ML = 5000;
+
+export interface WaterGoalCheck {
+  ml: number;
+  /** Friendly message when the entered value was pulled into the safe range. */
+  note?: string;
+  tone?: 'high' | 'low';
+}
+
+/**
+ * Normalises a water goal typed by the user. Small numbers are litres ("2,5"), big ones millilitres ("2500").
+ * Extreme values are pulled into 1,5–5 L with a friendly explanation.
+ */
+export function checkWaterGoal(input: number): WaterGoalCheck | null {
+  if (!Number.isFinite(input) || input <= 0) return null;
+  const ml = input < 100 ? input * 1000 : input;
+  const shown = (v: number) => `${(Math.round(v / 100) / 10).toString().replace('.', ',')} L`;
+  if (ml > WATER_MAX_ML)
+    return {
+      ml: WATER_MAX_ML,
+      tone: 'high',
+      note: `😱 ${shown(ml)} çok fazla! Bu kadar su vücudunu yorabilir, hatta zararlı olabilir. Biz onu ${shown(WATER_MAX_ML)} yapalım. 💧`,
+    };
+  if (ml < WATER_MIN_ML)
+    return { ml: WATER_MIN_ML, tone: 'low', note: `🙈 ${shown(ml)} biraz az kalır. Vücudun için en az ${shown(WATER_MIN_ML)} yapalım. 💧` };
+  return { ml: Math.round(ml / 50) * 50 };
+}
+
+/** A long-term ("genel") weight goal, reached over several monthly goals. */
+export interface LongGoal {
+  startDay: DayKey;
+  startWeight: number;
+  targetWeight: number;
+}
+
+export interface LongGoalProgress {
+  percent: number;
+  remainingKg: number; // absolute
+  achieved: boolean;
+  /** Months needed at a healthy pace (3 kg/month loss, 1,5 kg/month gain). */
+  monthsLeft: number;
+  /** 25/50/75/100 milestones reached. */
+  milestones: number[];
+  /** Suggested change for the next monthly goal (negative = lose). */
+  nextMonthKg: number;
+}
+
+export function longGoalProgress(g: LongGoal, current: number): LongGoalProgress {
+  const total = g.targetWeight - g.startWeight;
+  const done = current - g.startWeight;
+  const losing = total < 0;
+  const percent = total === 0 ? 100 : clamp((done / total) * 100, 0, 100);
+  const remaining = g.targetWeight - current;
+  const achieved = total === 0 || (losing ? current <= g.targetWeight : current >= g.targetWeight);
+  const pace = losing ? 3 : 1.5;
+  const remainingAbs = achieved ? 0 : Math.abs(remaining);
+  const step = Math.min(remainingAbs, pace);
+  return {
+    percent,
+    remainingKg: Math.round(remainingAbs * 10) / 10,
+    achieved,
+    monthsLeft: Math.ceil(remainingAbs / pace),
+    milestones: [25, 50, 75, 100].filter((m) => percent >= m),
+    nextMonthKg: Math.round((losing ? -step : step) * 10) / 10,
+  };
+}
+
 export function goalDays(goal: MonthlyGoal): number {
   return Math.max(1, diffDays(goal.startDay, goal.endDay));
 }

@@ -11,8 +11,10 @@ iPhone ve Android’de çalışan, tamamen ücretsiz ve reklamsız bir kalori uy
 | 🔍 Yemek arama | ~190 Türk yemeği hazır (mercimek çorbası, menemen, lahmacun…). Kendi tariflerini de ekleyebilirsin. Favoriler ve son yenenler var. |
 | 🔥 Günlük kalori sayacı | Hedef + yakılan − alınan = kalan. Protein, karbonhidrat ve yağ çubukları. |
 | ⚖️ Aylık kilo hedefi | 30 günlük hedef (ayda en fazla 4 kg vermek / 2 kg almak). Mifflin-St Jeor ile günlük kalori hesaplanır; kilo grafiği ve “planında mısın?” takibi. |
-| 💧 Su hatırlatıcısı | Ayarlanabilir aralıklarla bildirim. Hedefe ulaşınca o gün susar. Bildirimdeki **+250 ml / +500 ml** düğmeleri akıllı saatten de çalışır. |
-| 📋 Yemek planı | Çevrimdışı planlayıcı hedef kaloriye göre 7 günlük Türk mutfağı menüsü kurar (vejetaryen, vegan, glutensiz, laktozsuz, sevmediklerin). “✨ Yapay zekâ ile oluştur” kişisel plan hazırlar. Öğünü tek dokunuşla güne ekle. |
+| 🏔️ Genel hedef ve alışkanlıklar | Ulaşmak istenen asıl kilo (yüzde, ⭐ kilometre taşları, kalan ay) ve bu ay için önerilen adım. Haftalık alışkanlık hedefleri: hareket günü, adım, su ve protein. |
+| 💧 Su | Hedef 1,5–5 L arasında seçilir (30 L gibi uç değerler 😱 uyarısıyla 5 L'ye çekilir). İçilen su artırılır/azaltılır. Ayarlanabilir aralıklarla bildirim. Hedefe ulaşınca o gün susar. Bildirimdeki **+250 ml / +500 ml** düğmeleri akıllı saatten de çalışır. |
+| 📋 Yemek planı | Menü kendiliğinden oluşmaz; kullanıcı “Menü oluştur” deyince hedef kaloriye göre 7 günlük Türk mutfağı menüsü kurulur (vejetaryen, vegan, glutensiz, laktozsuz, sevmediklerin). “✨ Bana özel menü” kişisel menü hazırlar. Öğünü tek dokunuşla güne ekle. |
+| 🎨 Avatar | Yüz (insanlar + 5 ten rengi, hayvanlar), arka plan rengi, aksesuar, çerçeve ve motto. Bazı aksesuar/çerçeveler seviye ve rozetle açılır. |
 | 🔥 Seri (streak) | Her gün kayıt yapınca seri büyür. Her 7 günde bir “mola kartı” kazanılır; bir gün kaçırınca seri korunur. Akşam nazik bir seri hatırlatması gelir. |
 | 🏆 Rozet ve ödüller | 29 rozet. Her rozet para değil, “mutluluk kartı” açar (ör. “Sevdiğin bir şarkıyı aç ve iki dakika dans et”). Seviye atladıkça yeni renk temaları açılır; her gün bahçene bir bitki eklenir. |
 | ⌚ Sağlık ve akıllı saat | iPhone: Apple Sağlık. Android: Health Connect (+ isteğe bağlı Huawei Health). Yakılan kalori, adım, antrenman ve kilo okunur; su, yemek ve kilo geri yazılır. |

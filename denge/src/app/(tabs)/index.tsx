@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { Ring } from '../../components/charts';
+import { WaterGlasses } from '../../components/water';
 import { confirm } from '../../components/confirm';
 import { Banner, Bar, Card, H, IconButton, ListItem, Row, Screen, Spacer, T } from '../../components/ui';
 import { useDaySummary, useGamification, useTargets, useToday } from '../../hooks/useDerived';
@@ -11,7 +12,7 @@ import { addDays, formatDayTitle } from '../../lib/date';
 import { fmtDec, fmtInt } from '../../lib/format';
 import { tipOfDay } from '../../lib/gamification';
 import { MEALS, emptyDay, type MealType } from '../../lib/types';
-import { deleteFood, logWater, undoWater } from '../../services/actions';
+import { deleteFood, logWater, reduceWater, undoWater } from '../../services/actions';
 import { syncHealth } from '../../services/sync';
 import { useStore } from '../../store';
 import { useColors } from '../../theme';
@@ -103,18 +104,13 @@ export default function Today() {
             {fmtDec(sum.waterMl / 1000, 2)} / {fmtDec(targets.waterMl / 1000, 1)} L
           </T>
         </Row>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
-          {Array.from({ length: Math.ceil(targets.waterMl / 250) }, (_, i) => (
-            <Text key={i} style={{ fontSize: 22, opacity: i < Math.floor(sum.waterMl / 250) ? 1 : 0.2 }}>
-              🥛
-            </Text>
-          ))}
-        </View>
-        <Row gap={8}>
+        <WaterGlasses ml={sum.waterMl} goalMl={targets.waterMl} />
+        <Row gap={8} style={{ flexWrap: 'wrap' }}>
+          <WaterBtn label={`−${quick} ml`} outline disabled={!sum.waterMl} onPress={() => reduceWater(quick, day)} />
           <WaterBtn label={`+${quick} ml`} onPress={() => logWater(quick, day)} />
           <WaterBtn label="+500 ml" onPress={() => logWater(500, day)} />
           <Spacer />
-          {log.water.length ? <IconButton icon="arrow-undo" onPress={() => undoWater(day)} color={c.textDim} label="Geri al" /> : null}
+          {log.water.length ? <IconButton icon="arrow-undo" onPress={() => undoWater(day)} color={c.textDim} label="Son eklemeyi geri al" /> : null}
         </Row>
         {sum.waterGoal ? <T color={c.success} weight="600">Harika! Günlük su hedefine ulaştın. 🎉</T> : null}
       </Card>
@@ -275,14 +271,25 @@ function QuickButton({ emoji, label, onPress }: { emoji: string; label: string; 
   );
 }
 
-function WaterBtn({ label, onPress }: { label: string; onPress: () => void }) {
+function WaterBtn({ label, onPress, outline, disabled }: { label: string; onPress: () => void; outline?: boolean; disabled?: boolean }) {
   const c = useColors();
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => ({ backgroundColor: c.water, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 16, opacity: pressed ? 0.7 : 1 })}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => ({
+        backgroundColor: outline ? 'transparent' : c.water,
+        borderWidth: 2,
+        borderColor: c.water,
+        borderRadius: 12,
+        paddingVertical: 8,
+        paddingHorizontal: 14,
+        opacity: disabled ? 0.35 : pressed ? 0.7 : 1,
+      })}
     >
-      <Text style={{ color: '#fff', fontWeight: '800' }}>{label}</Text>
+      <Text style={{ color: outline ? c.water : '#fff', fontWeight: '800' }}>{label}</Text>
     </Pressable>
   );
 }

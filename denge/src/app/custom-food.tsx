@@ -67,7 +67,7 @@ export default function CustomFood() {
         Kategori
       </T>
       <Chips options={(Object.keys(CATEGORY_LABEL) as FoodCategory[]).map((k) => ({ label: CATEGORY_LABEL[k], value: k }))} value={cat} onChange={setCat} />
-      <Banner text="Kaloriyi bilmiyorsan fotoğraf çekerek yapay zekâya tahmin ettirebilirsin." />
+      <Banner text="Kaloriyi bilmiyorsan fotoğraf çekerek tahmin ettirebilirsin." />
       <Button title="Kaydet ve öğüne ekle" disabled={!ok} onPress={() => save(true)} />
       <Button title="Sadece kaydet" variant="secondary" disabled={!ok} onPress={() => save(false)} />
     </Screen>

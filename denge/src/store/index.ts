@@ -6,8 +6,10 @@ import type { Food } from '../data/foods';
 import { dayKey, type DayKey } from '../lib/date';
 import type { MealPlan, PlanPrefs } from '../lib/mealPlanner';
 import { DEFAULT_PREFS } from '../lib/mealPlanner';
+import { DEFAULT_AVATAR, type Avatar } from '../lib/avatar';
+import { DEFAULT_HABITS, type HabitGoals } from '../lib/habits';
 import { DEFAULT_REMINDERS, type ReminderSettings } from '../lib/notificationPlan';
-import type { MonthlyGoal, Profile } from '../lib/nutrition';
+import type { LongGoal, MonthlyGoal, Profile } from '../lib/nutrition';
 import type { Product } from '../lib/openFoodFacts';
 import { emptyDay, uid, type DayLog, type FoodEntry, type HealthDay, type ManualActivity, type WaterEntry, type WeightEntry } from '../lib/types';
 
@@ -26,6 +28,9 @@ export interface AppState {
   profile: Profile;
   goal: MonthlyGoal | null;
   goalHistory: GoalRecord[];
+  longGoal: LongGoal | null;
+  habits: HabitGoals;
+  avatar: Avatar;
   /** null = recommended from weight */
   waterGoalMl: number | null;
   reminders: ReminderSettings;
@@ -46,7 +51,12 @@ export interface AppState {
 
   // actions
   setHydrated: () => void;
-  completeOnboarding: (p: Profile, goal: MonthlyGoal | null, waterGoalMl: number | null) => void;
+  completeOnboarding: (p: Profile, goal: MonthlyGoal | null, waterGoalMl: number | null, longGoal?: LongGoal | null) => void;
+  setLongGoal: (g: LongGoal | null) => void;
+  setHabits: (h: HabitGoals) => void;
+  setAvatar: (a: Avatar) => void;
+  /** Removes `ml` from the newest water entries. Returns the entries that were removed or shortened (old values). */
+  subtractWater: (day: DayKey, ml: number) => { removed: WaterEntry[]; shortened?: { before: WaterEntry; after: WaterEntry } };
   updateProfile: (p: Partial<Profile>) => void;
   setGoal: (goal: MonthlyGoal | null) => void;
   closeGoal: (record: GoalRecord) => void;
@@ -86,6 +96,9 @@ const initial = {
   profile: defaultProfile,
   goal: null,
   goalHistory: [],
+  longGoal: null as LongGoal | null,
+  habits: DEFAULT_HABITS,
+  avatar: DEFAULT_AVATAR,
   waterGoalMl: null,
   reminders: DEFAULT_REMINDERS,
   eatBackPct: 100,
@@ -120,9 +133,11 @@ export const useStore = create<AppState>()(
 
       setHydrated: () => set({ hydrated: true }),
 
-      completeOnboarding: (p, goal, waterGoalMl) =>
+      completeOnboarding: (p, goal, waterGoalMl, longGoal = null) =>
         set((s) => ({
           onboarded: true,
+          longGoal,
+          avatar: s.avatar.face === DEFAULT_AVATAR.face ? { ...s.avatar, face: p.sex === 'female' ? '👩' : '👨' } : s.avatar,
           profile: p,
           goal,
           waterGoalMl,
@@ -133,6 +148,29 @@ export const useStore = create<AppState>()(
       setGoal: (goal) => set({ goal }),
       closeGoal: (record) => set((s) => ({ goal: null, goalHistory: [...s.goalHistory, record] })),
       setWaterGoal: (ml) => set({ waterGoalMl: ml }),
+      setLongGoal: (longGoal) => set({ longGoal }),
+      setHabits: (habits) => set({ habits }),
+      setAvatar: (avatar) => set({ avatar }),
+      subtractWater: (day, ml) => {
+        const list = [...(get().days[day]?.water ?? [])];
+        const removed: WaterEntry[] = [];
+        let shortened: { before: WaterEntry; after: WaterEntry } | undefined;
+        let left = ml;
+        while (left > 0 && list.length) {
+          const last = list[list.length - 1];
+          if (last.ml <= left) {
+            removed.push(list.pop()!);
+            left -= last.ml;
+          } else {
+            const after = { ...last, ml: last.ml - left, healthIds: undefined };
+            shortened = { before: last, after };
+            list[list.length - 1] = after;
+            left = 0;
+          }
+        }
+        set((s) => ({ days: withDay(s.days, day, (d) => ({ ...d, water: list })) }));
+        return { removed, shortened };
+      },
 
       addFood: (day, entry) => {
         const full: FoodEntry = { ...entry, id: uid(), time: entry.time ?? new Date().toISOString() };

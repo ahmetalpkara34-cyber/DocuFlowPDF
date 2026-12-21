@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { info } from '../../components/confirm';
@@ -30,13 +30,13 @@ export default function Plan() {
   const [msg, setMsg] = useState<string | null>(null);
   const [logged, setLogged] = useState<string[]>([]);
 
-  useEffect(() => {
-    if (!plan || Math.abs(plan.targetKcal - targets.calories) > 150) setPlan(generateLocalPlan(targets.calories, prefs));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [targets.calories]);
+  const make = () => {
+    setPlan(generateLocalPlan(targets.calories, prefs));
+    setMsg(null);
+    setLogged([]);
+  };
+  const stale = plan ? Math.abs(plan.targetKcal - targets.calories) > 150 : false;
 
-  if (!plan) return null;
-  const d = plan.days[dayIdx % plan.days.length];
 
   const makeAi = async () => {
     setBusy(true);
@@ -46,13 +46,14 @@ export default function Plan() {
       const kind = !goal ? 'maintain' : goal.targetWeight < goal.startWeight ? 'lose' : goal.targetWeight > goal.startWeight ? 'gain' : 'maintain';
       const p = await generateAiPlan(cfg, { targetKcal: targets.calories, proteinG: targets.proteinG, days: 7, prefs, goal: kind });
       setPlan(p);
-      setMsg('Yapay zekâ sana özel yeni bir haftalık plan hazırladı. ✨');
+      setLogged([]);
+      setMsg('Sana özel yeni bir haftalık menü hazır. ✨');
     } catch (e) {
       const err = e as AiError;
       if (err.kind === 'no-key' || err.kind === 'invalid-key') {
-        setMsg('Yapay zekâ planı için ücretsiz bir anahtar gerekiyor. O zamana kadar çevrimdışı planlayıcı çalışmaya devam eder.');
+        setMsg('Sana özel menü için ücretsiz bir anahtar gerekiyor. O zamana kadar “Menü oluştur” ile hazır menü alabilirsin.');
         router.push('/ai-settings');
-      } else setMsg(err.message || 'Plan oluşturulamadı.');
+      } else setMsg(err.message || 'Menü oluşturulamadı.');
     } finally {
       setBusy(false);
     }
@@ -66,35 +67,66 @@ export default function Plan() {
     info('Eklendi', `${m.title} bugünkü ${MEALS.find((x) => x.id === m.meal)?.label.toLowerCase()} öğününe eklendi.`);
   };
 
+  const prefsCard = showPrefs ? (
+    <Card>
+      <H>Tercihlerin</H>
+      <SwitchRow title="Vejetaryen" value={prefs.vegetarian} onChange={(v) => setPrefs({ ...prefs, vegetarian: v })} />
+      <SwitchRow title="Vegan" value={prefs.vegan} onChange={(v) => setPrefs({ ...prefs, vegan: v })} />
+      <SwitchRow title="Glutensiz" value={prefs.glutenFree} onChange={(v) => setPrefs({ ...prefs, glutenFree: v })} />
+      <SwitchRow title="Laktozsuz" value={prefs.lactoseFree} onChange={(v) => setPrefs({ ...prefs, lactoseFree: v })} />
+      <Input label="Sevmediklerin / alerjilerin" value={prefs.dislikes} onChangeText={(t) => setPrefs({ ...prefs, dislikes: t })} placeholder="Ör. balık, patlıcan, acı" />
+    </Card>
+  ) : null;
+
+  const header = (
+    <Row>
+      <View style={{ flex: 1 }}>
+        <T size={26} weight="800">
+          Yemek planı
+        </T>
+        <T dim>{plan ? `Günlük ~${fmtInt(plan.targetKcal)} kcal` : 'İstediğin zaman haftalık menünü oluştur'}</T>
+      </View>
+      <IconButton icon="options" onPress={() => setShowPrefs((v) => !v)} label="Tercihler" />
+    </Row>
+  );
+
+  if (!plan) {
+    return (
+      <Screen>
+        {header}
+        {prefsCard}
+        <Card style={{ alignItems: 'center', gap: 12, paddingVertical: 28 }}>
+          <Text style={{ fontSize: 56 }}>🍽️</Text>
+          <T size={18} weight="800" center>
+            Henüz bir menün yok
+          </T>
+          <T dim center>
+            Günlük ~{fmtInt(targets.calories)} kcal hedefine uygun 7 günlük bir menü hazırlayalım. Önce sağ üstten tercihlerini (vejetaryen, alerji…) seçebilirsin.
+          </T>
+          <Button title="Menü oluştur" icon="restaurant" onPress={make} style={{ alignSelf: 'stretch' }} />
+          <Button title="✨ Bana özel menü" variant="secondary" onPress={makeAi} loading={busy} style={{ alignSelf: 'stretch' }} />
+        </Card>
+        {msg ? <Banner text={msg} /> : null}
+      </Screen>
+    );
+  }
+  const d = plan.days[dayIdx % plan.days.length];
+
   return (
     <Screen>
-      <Row>
-        <View style={{ flex: 1 }}>
-          <T size={26} weight="800">
-            Yemek planı
-          </T>
-          <T dim>
-            Günlük ~{fmtInt(plan.targetKcal)} kcal · {plan.source === 'ai' ? '✨ Yapay zekâ' : '📋 Çevrimdışı planlayıcı'}
-          </T>
-        </View>
-        <IconButton icon="options" onPress={() => setShowPrefs((v) => !v)} label="Tercihler" />
-      </Row>
-
-      {showPrefs ? (
-        <Card>
-          <H>Tercihlerin</H>
-          <SwitchRow title="Vejetaryen" value={prefs.vegetarian} onChange={(v) => setPrefs({ ...prefs, vegetarian: v })} />
-          <SwitchRow title="Vegan" value={prefs.vegan} onChange={(v) => setPrefs({ ...prefs, vegan: v })} />
-          <SwitchRow title="Glutensiz" value={prefs.glutenFree} onChange={(v) => setPrefs({ ...prefs, glutenFree: v })} />
-          <SwitchRow title="Laktozsuz" value={prefs.lactoseFree} onChange={(v) => setPrefs({ ...prefs, lactoseFree: v })} />
-          <Input label="Sevmediklerin / alerjilerin" value={prefs.dislikes} onChangeText={(t) => setPrefs({ ...prefs, dislikes: t })} placeholder="Ör. balık, patlıcan, acı" />
-          <Button title="Bu tercihlerle yeni plan" variant="secondary" onPress={() => setPlan(generateLocalPlan(targets.calories, prefs))} />
-        </Card>
+      {header}
+      {prefsCard}
+      {stale ? (
+        <Banner
+          tone="warning"
+          icon="refresh"
+          text={`Kalori hedefin değişti (şimdi ~${fmtInt(targets.calories)} kcal). İstersen aşağıdan yeni menü oluşturabilirsin.`}
+        />
       ) : null}
-
       <Row gap={8}>
-        <Button title="✨ Yapay zekâ ile oluştur" onPress={makeAi} loading={busy} style={{ flex: 1 }} />
-        <Button title="Karıştır" icon="shuffle" variant="secondary" onPress={() => setPlan(generateLocalPlan(targets.calories, prefs))} />
+        <Button title="Yeni menü" icon="shuffle" onPress={make} style={{ flex: 1 }} />
+        <Button title="✨ Bana özel" variant="secondary" onPress={makeAi} loading={busy} style={{ flex: 1 }} />
+        <IconButton icon="trash-outline" onPress={() => setPlan(null)} color={c.textDim} label="Menüyü sil" />
       </Row>
       {msg ? <Banner text={msg} /> : null}
       {plan.note ? <Banner icon="chatbubble-ellipses" text={plan.note} /> : null}
