@@ -1,5 +1,7 @@
 package com.docuflow.pdf.ui.home
 
+import com.docuflow.pdf.ui.Motion
+import androidx.compose.animation.AnimatedContent
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -159,7 +161,7 @@ fun MainScreen(nav: NavController) {
         }
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
-            when (tab) {
+            AnimatedContent(tab, transitionSpec = Motion.fadeThrough(), label = "tab") { shown -> when (shown) {
                 Tab.FILES -> FilesTab(nav, query, sort, hasAccess, ::reload) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         val i = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${ctx.packageName}"))
@@ -169,7 +171,7 @@ fun MainScreen(nav: NavController) {
                 Tab.RECENT -> RecentTab(nav, query)
                 Tab.FAVORITES -> FavoritesTab(nav, query)
                 Tab.TOOLS -> ToolsTab(nav)
-            }
+            } }
         }
     }
 }

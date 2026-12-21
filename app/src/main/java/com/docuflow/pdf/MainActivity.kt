@@ -6,13 +6,18 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.docuflow.pdf.ui.Motion
+import com.docuflow.pdf.ui.Motion.watchTouches
 import com.docuflow.pdf.ui.Routes
 import com.docuflow.pdf.ui.ai.AiScreen
 import com.docuflow.pdf.ui.editor.PdfEditorScreen
@@ -44,7 +49,10 @@ class MainActivity : ComponentActivity() {
                 val pageArg = navArgument("page") { type = NavType.IntType; defaultValue = -1 }
                 fun path(e: androidx.navigation.NavBackStackEntry) = e.arguments?.getString("path").orEmpty()
 
-                NavHost(nav, startDestination = Routes.MAIN) {
+                Box(Modifier.fillMaxSize().watchTouches()) {
+                NavHost(nav, startDestination = Routes.MAIN,
+                    enterTransition = { Motion.open(this) }, exitTransition = { Motion.stay() },
+                    popEnterTransition = { Motion.back() }, popExitTransition = { Motion.close(this) }) {
                     composable(Routes.MAIN) { MainScreen(nav) }
                     composable(Routes.VIEWER, listOf(pathArg, pageArg)) { PdfViewerScreen(nav, path(it), it.arguments?.getInt("page") ?: -1) }
                     composable(Routes.DOC, listOf(pathArg)) { DocViewerScreen(nav, path(it)) }
@@ -60,6 +68,7 @@ class MainActivity : ComponentActivity() {
                     composable(Routes.ORGANIZE, listOf(pathArg)) { OrganizeScreen(nav, path(it)) }
                     composable(Routes.FORM, listOf(pathArg)) { FormFillScreen(nav, path(it)) }
                     composable(Routes.DSIGN, listOf(pathArg)) { DigitalSignScreen(nav, path(it)) }
+                }
                 }
 
                 val p = pending.value
