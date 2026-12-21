@@ -1,56 +1,108 @@
-# Welcome to your Expo app 👋
+# Denge – ücretsiz kalori ve sağlık takibi 🌿
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+iPhone ve Android’de çalışan, tamamen ücretsiz ve reklamsız bir kalori uygulaması. Hesap ve sunucu yok: tüm veriler telefonda kalır.
 
-## Get started
+## Özellikler
 
-1. Install dependencies
+| Özellik | Nasıl çalışır |
+| --- | --- |
+| 📸 Fotoğraftan kalori | Tabağın fotoğrafını çek; yapay zekâ (Google Gemini, ücretsiz katman) yemekleri, porsiyonu ve kaloriyi tahmin eder. Porsiyonu kaydırarak düzeltebilirsin. |
+| 🏷️ Barkod tarama | Kamera ile EAN/UPC barkodu okunur, besin değerleri Open Food Facts’ten (ücretsiz, açık veri) gelir. Bulunamayan ürün bir kez girilir, telefon hatırlar. |
+| 🔍 Yemek arama | ~190 Türk yemeği hazır (mercimek çorbası, menemen, lahmacun…). Kendi tariflerini de ekleyebilirsin. Favoriler ve son yenenler var. |
+| 🔥 Günlük kalori sayacı | Hedef + yakılan − alınan = kalan. Protein, karbonhidrat ve yağ çubukları. |
+| ⚖️ Aylık kilo hedefi | 30 günlük hedef (ayda en fazla 4 kg vermek / 2 kg almak). Mifflin-St Jeor ile günlük kalori hesaplanır; kilo grafiği ve “planında mısın?” takibi. |
+| 💧 Su hatırlatıcısı | Ayarlanabilir aralıklarla bildirim. Hedefe ulaşınca o gün susar. Bildirimdeki **+250 ml / +500 ml** düğmeleri akıllı saatten de çalışır. |
+| 📋 Yemek planı | Çevrimdışı planlayıcı hedef kaloriye göre 7 günlük Türk mutfağı menüsü kurar (vejetaryen, vegan, glutensiz, laktozsuz, sevmediklerin). “✨ Yapay zekâ ile oluştur” kişisel plan hazırlar. Öğünü tek dokunuşla güne ekle. |
+| 🔥 Seri (streak) | Her gün kayıt yapınca seri büyür. Her 7 günde bir “mola kartı” kazanılır; bir gün kaçırınca seri korunur. Akşam nazik bir seri hatırlatması gelir. |
+| 🏆 Rozet ve ödüller | 29 rozet. Her rozet para değil, “mutluluk kartı” açar (ör. “Sevdiğin bir şarkıyı aç ve iki dakika dans et”). Seviye atladıkça yeni renk temaları açılır; her gün bahçene bir bitki eklenir. |
+| ⌚ Sağlık ve akıllı saat | iPhone: Apple Sağlık. Android: Health Connect (+ isteğe bağlı Huawei Health). Yakılan kalori, adım, antrenman ve kilo okunur; su, yemek ve kilo geri yazılır. |
+| ✍️ Elle aktivite | Saat ve sağlık verisi yoksa 24 spor (basketbol, yüzme, yürüyüş, koşu, futbol…) 10/15/20/30… dakika ve hafif/orta/yoğun olarak girilir, MET formülüyle net kalori hesaplanır. |
 
+### Yakılan kalori önceliği
+
+1. **Akıllı saat** verisi varsa (Apple Watch, Galaxy Watch, Pixel Watch, Huawei, Xiaomi, Amazfit, Garmin…) o kullanılır.
+2. Yoksa telefonun **sağlık uygulamasındaki** aktif kalori; o da yoksa adımlardan tahmin.
+3. İkisi de yoksa **elle eklenen sporlar**. Saat verisi varken elle eklenen bir spor, “Saatim bunu kaydetmedi” seçilirse ayrıca eklenir (çift sayım olmaz).
+
+Farklı uygulamalar aynı kaloriyi yazarsa en büyük kaynak alınır, toplanmaz.
+
+## Markalara göre kurulum
+
+**iPhone** – Uygulamada Profil › Akıllı saat › Apple Sağlık › Bağlan.
+
+| Saat / uygulama | Yapılacak |
+| --- | --- |
+| Apple Watch | Otomatik |
+| Huawei / Honor saat | Huawei Health › Ben › Ayarlar › Veri paylaşımı › Sağlık |
+| Xiaomi Mi Band / Redmi Watch | Mi Fitness › Profil › Apple Sağlık |
+| Amazfit | Zepp › Profil › Apple Sağlık |
+| Garmin, Fitbit, Polar | Kendi uygulamalarında Apple Sağlık bağlantısı |
+
+**Android** – Uygulamada Profil › Akıllı saat › Health Connect › Bağlan (Android 13 ve öncesinde Health Connect’in Play Store’dan yüklenmesi gerekir, uygulama yönlendirir).
+
+| Saat / uygulama | Yapılacak |
+| --- | --- |
+| Samsung Galaxy Watch | Samsung Health › Ayarlar › Health Connect |
+| Pixel Watch / Fitbit | Fitbit › Health Connect eşitlemesi |
+| Xiaomi / Redmi | Mi Fitness › Profil › Health Connect |
+| Amazfit | Zepp › Profil › Hesaplarım › Health Connect |
+| Huawei / Honor | Huawei Health, Health Connect’e veri göndermez. Huawei sürümünü derle (aşağıda) ve “Huawei Health”i seç. |
+
+**Saatte hatırlatma:** Bildirimler telefondan eşleşmiş saate otomatik iletilir (Apple Watch, Wear OS, Galaxy Watch, Huawei, Xiaomi, Amazfit). Su bildirimindeki “+250 ml” düğmesi saatten basıldığında su telefona eklenir ve sağlık uygulamasına yazılır.
+
+## Ücretsiz yapay zekâ
+
+Fotoğraf analizi ve yapay zekâ planı Google Gemini’nin ücretsiz katmanını kullanır. Üç seçenek var:
+
+1. **Kullanıcı kendi anahtarını ekler:** Profil › Yapay zekâ › aistudio.google.com/apikey’den alınan anahtarı yapıştır (ücretsiz, kart gerekmez). Anahtar telefonda şifreli saklanır.
+2. **Derlemeye anahtar gömmek:** `EXPO_PUBLIC_GEMINI_API_KEY=... npx expo run:android`. Kendi cihazların için uygundur; anahtar uygulama içinden okunabilir, mağazaya koyacaksan 3. seçeneği kullan.
+3. **Ücretsiz ara sunucu:** `server/ai-proxy` Cloudflare Workers ücretsiz planında çalışır, anahtar sunucuda kalır:
    ```bash
-   npm install
+   cd server/ai-proxy
+   npx wrangler deploy
+   npx wrangler secret put GEMINI_API_KEY
    ```
+   Sonra uygulamayı `EXPO_PUBLIC_AI_PROXY_URL=https://denge-ai-proxy.<hesabın>.workers.dev` ile derle.
 
-2. Start the app
+Modeller sırayla denenir (`gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` → `gemini-flash-latest`); biri kotaya takılırsa bir sonrakine geçilir. Anahtar yoksa uygulamanın geri kalanı yine tamamen çalışır.
 
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Geliştirme
 
 ```bash
-npm run reset-project
+npm install
+npm test            # 41 birim testi (kalori, MET, seri, rozet, plan, barkod, yapay zekâ)
+npm run typecheck
+npx expo start      # Expo Go yerine geliştirme derlemesi gerekir (sağlık modülleri yerel kod içerir)
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+### Android
 
-### Other setup steps
+```bash
+npx expo prebuild -p android
+cd android && ./gradlew assembleRelease
+# APK: android/app/build/outputs/apk/release/app-release.apk
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+Huawei Health desteğiyle derlemek için AppGallery Connect’te uygulama oluşturup Health Kit’i aç, `agconnect-services.json` dosyasını `huawei/` klasörüne koy ve:
 
-## Learn more
+```bash
+EXPO_PUBLIC_HUAWEI=1 npx expo prebuild -p android --clean
+cd android && EXPO_PUBLIC_HUAWEI=1 ./gradlew assembleRelease
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+### iPhone
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+Mac + Xcode gerekir: `npx expo run:ios`, ya da bulutta `npx eas build -p ios` (Apple Developer hesabı gerekir). HealthKit yetkisi ve Türkçe izin metinleri `app.json` içinde tanımlı.
 
-## Join the community
+## Proje yapısı
 
-Join our community of developers creating universal apps.
+```
+src/app/          ekranlar (expo-router): (tabs)/ Bugün, Plan, İlerleme, Ödüller, Profil
+src/lib/          saf mantık + testler: nutrition, activities, burned, summary, gamification, mealPlanner, ai, openFoodFacts
+src/health/       index.ios.ts (HealthKit), index.android.ts (Health Connect), huawei.ts (HMS)
+src/services/     bildirimler, sağlık eşitleme, yapay zekâ anahtarı
+src/store/        zustand + AsyncStorage (cihazda kalıcı)
+server/ai-proxy/  isteğe bağlı ücretsiz Gemini ara sunucusu
+```
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+> Denge tıbbi tavsiye vermez. Sağlık sorunun varsa doktoruna veya diyetisyene danış.

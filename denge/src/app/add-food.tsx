@@ -1,8 +1,7 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Stack } from 'expo-router';
 
 import { Button, Card, Chip, Chips, IconButton, Input, ListItem, Row, Spacer, Stepper, T, haptic } from '../components/ui';
 import { CATEGORY_LABEL, FOOD_BY_ID, FOODS, type Food } from '../data/foods';

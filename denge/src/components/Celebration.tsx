@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, Dimensions, Easing, Modal, Text, View } from 'react-native';
 
 import { BADGE_BY_ID, useGamification } from '../hooks/useDerived';
@@ -10,15 +10,13 @@ const PIECES = ['🎉', '✨', '💚', '🌟', '🎊', '💧', '🌱', '🍀'];
 
 function Confetti() {
   const { width, height } = Dimensions.get('window');
-  const items = useMemo(
-    () =>
-      Array.from({ length: 26 }, (_, i) => ({
-        x: Math.random() * width,
-        delay: Math.random() * 600,
-        emoji: PIECES[i % PIECES.length],
-        v: new Animated.Value(0),
-      })),
-    [width],
+  const [items] = useState(() =>
+    Array.from({ length: 26 }, (_, i) => ({
+      x: Math.random() * width,
+      delay: Math.random() * 600,
+      emoji: PIECES[i % PIECES.length],
+      v: new Animated.Value(0),
+    })),
   );
   useEffect(() => {
     Animated.stagger(
@@ -59,29 +57,23 @@ export function Celebration() {
   const celebrated = useStore((s) => s.celebratedBadges);
   const onboarded = useStore((s) => s.onboarded);
   const markCelebrated = useStore((s) => s.markCelebrated);
-  const [queue, setQueue] = useState<string[]>([]);
   const lastLevel = useRef(level.level);
   const [levelUp, setLevelUp] = useState<number | null>(null);
 
+  const pending = onboarded ? earned.filter((x) => !celebrated.includes(x)) : [];
+  const first = pending[0];
   useEffect(() => {
-    if (!onboarded) return;
-    const fresh = earned.filter((id) => !celebrated.includes(id) && !queue.includes(id));
-    if (fresh.length) {
-      setQueue((q) => [...q, ...fresh]);
-      haptic('success');
-    }
-  }, [earned, celebrated, onboarded, queue]);
+    if (first) haptic('success');
+  }, [first]);
 
   useEffect(() => {
     if (level.level > lastLevel.current && onboarded) setLevelUp(level.level);
     lastLevel.current = level.level;
   }, [level.level, onboarded]);
 
-  const id = queue[0];
-  const badge = id ? BADGE_BY_ID[id] : null;
+  const badge = first ? BADGE_BY_ID[first] : null;
   const close = () => {
-    if (id) markCelebrated([id]);
-    setQueue((q) => q.slice(1));
+    if (first) markCelebrated([first]);
   };
 
   if (!badge && levelUp) {

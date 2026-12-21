@@ -162,6 +162,7 @@ export function Button({
           alignItems: 'center',
           justifyContent: 'center',
           gap: 8,
+          flexShrink: 0,
           opacity: disabled ? 0.45 : pressed ? 0.8 : 1,
         },
         style,

@@ -3,9 +3,12 @@ import { Tabs } from 'expo-router/js-tabs';
 
 import { useColors } from '../../theme';
 
-const icon =
-  (name: React.ComponentProps<typeof Ionicons>['name']) =>
-  ({ color, size }: { color: unknown; size: number }) => <Ionicons name={name} color={color as string} size={size} />;
+function icon(name: React.ComponentProps<typeof Ionicons>['name']) {
+  function TabIcon({ color, size }: { color: unknown; size: number }) {
+    return <Ionicons name={name} color={color as string} size={size} />;
+  }
+  return TabIcon;
+}
 
 export default function TabsLayout() {
   const c = useColors();

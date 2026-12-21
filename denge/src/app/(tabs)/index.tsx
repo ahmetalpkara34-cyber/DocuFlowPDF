@@ -5,7 +5,7 @@ import { Pressable, Text, View } from 'react-native';
 
 import { Ring } from '../../components/charts';
 import { confirm } from '../../components/confirm';
-import { Banner, Bar, Card, H, IconButton, ListItem, Pill, Row, Screen, Spacer, T } from '../../components/ui';
+import { Banner, Bar, Card, H, IconButton, ListItem, Row, Screen, Spacer, T } from '../../components/ui';
 import { useDaySummary, useGamification, useTargets, useToday } from '../../hooks/useDerived';
 import { addDays, formatDayTitle } from '../../lib/date';
 import { fmtDec, fmtInt } from '../../lib/format';

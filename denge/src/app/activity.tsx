@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
-import { Banner, Button, Card, Chips, Input, Row, Screen, SwitchRow, T, haptic } from '../components/ui';
+import { Banner, Button, Card, Chips, Input, Screen, SwitchRow, T, haptic } from '../components/ui';
 import { ACTIVITIES, DURATION_CHIPS, INTENSITY_LABEL, kcalFor, type Intensity } from '../lib/activities';
 import { dayKey } from '../lib/date';
 import { fmtInt, parseNum } from '../lib/format';
