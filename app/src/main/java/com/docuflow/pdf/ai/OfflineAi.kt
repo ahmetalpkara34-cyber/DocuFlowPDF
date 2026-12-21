@@ -208,6 +208,23 @@ object OfflineAi {
         "Chinese (Simplified)" to TranslateLanguage.CHINESE, "Japanese" to TranslateLanguage.JAPANESE, "Korean" to TranslateLanguage.KOREAN,
         "Hindi" to TranslateLanguage.HINDI, "Dutch" to TranslateLanguage.DUTCH, "Polish" to TranslateLanguage.POLISH, "Ukrainian" to TranslateLanguage.UKRAINIAN)
 
+    /** Translates short pieces of text one by one on the phone (for translating a PDF in place). */
+    fun translateSegments(segments: List<String>, language: String, onDone: (Int) -> Unit): List<String> {
+        val target = langCodes[language] ?: throw AiException(t("This language isn't available offline.", "Bu dil çevrimdışı kullanılamıyor."))
+        val sample = segments.joinToString(" ").take(2000)
+        val detected = runCatching { Tasks.await(LanguageIdentification.getClient().identifyLanguage(sample), 20, TimeUnit.SECONDS) }.getOrNull()
+        val source = detected?.takeIf { it != "und" }?.let { TranslateLanguage.fromLanguageTag(it) } ?: TranslateLanguage.ENGLISH
+        if (source == target) return segments
+        val tr = Translation.getClient(TranslatorOptions.Builder().setSourceLanguage(source).setTargetLanguage(target).build())
+        try {
+            try { Tasks.await(tr.downloadModelIfNeeded(DownloadConditions.Builder().build()), 5, TimeUnit.MINUTES) }
+            catch (e: Exception) { throw AiException(t("Couldn't download the translation model. Connect to the internet once and try again.", "Çeviri modeli indirilemedi. Bir kez internete bağlanıp tekrar deneyin.")) }
+            return segments.mapIndexed { i, seg ->
+                (if (seg.isBlank()) seg else runCatching { Tasks.await(tr.translate(seg), 60, TimeUnit.SECONDS) }.getOrDefault(seg)).also { onDone(i + 1) }
+            }
+        } finally { tr.close() }
+    }
+
     /** On-device translation (Google ML Kit). The first use of a language downloads its model (~30 MB) once. */
     private fun translate(text: String, language: String): String {
         val target = langCodes[language] ?: throw AiException(t("This language isn't available offline.", "Bu dil çevrimdışı kullanılamıyor."))

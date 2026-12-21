@@ -187,6 +187,12 @@ object PdfTextEdit {
 
     private fun isSubsetName(n: String?) = n != null && Regex("^[A-Z]{6}\\+").containsMatchIn(n)
 
+    /** Removes the characters whose centre lies in any of [rects] (displayed 0..1 coordinates). False if the page could not be rewritten. */
+    internal fun removeText(doc: PDDocument, page: PDPage, rects: List<FloatArray>): Boolean {
+        val hit = Collector(page).run().glyphs.filter { g -> rects.any { inside(g, it) } }
+        return hit.isEmpty() || removeGlyphs(doc, page, hit)
+    }
+
     /** Rewrites the page content without the given glyphs; neighbouring glyphs keep their positions. */
     private fun removeGlyphs(doc: PDDocument, page: PDPage, remove: List<G>): Boolean {
         val byOp = remove.groupBy { it.op }.mapValues { (_, v) -> v.associateBy { it.index } }

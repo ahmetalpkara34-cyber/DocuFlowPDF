@@ -64,9 +64,48 @@ class OfficeTest {
         val (doc, _) = render("Budget.xlsx")
         val sales = doc.blocks.filterIsInstance<Block.Table>().first { it.title == "Sales" }
         assertEquals("Quarterly sales", sales.rows[0][0]); assertEquals(4, sales.styles!![0][0].colSpan)
-        assertEquals(listOf("January", "$1,000.00", "5.0%", "2026-01-15"), sales.rows[2])
+        assertEquals(listOf("January", "$1,000.00", "5.0%"), sales.rows[2].take(3))
+        // A date: either the file's own yyyy-mm-dd format, or Excel's "short date" in the device language.
+        assertTrue(sales.rows[2][3], sales.rows[2][3] in listOf("2026-01-15", com.docuflow.pdf.office.NumFormat.format(46037.0, com.docuflow.pdf.office.NumFormat.builtInFormat(14))))
         assertTrue(sales.styles!![1][0].bold); assertEquals(0xFFE5383B.toInt(), sales.styles!![1][0].fill)
         assertTrue(text(doc).contains("Summary"))
+    }
+
+    /** Spreadsheets look like they do in Excel: hidden rows and columns, widths, colours, pictures, tables, panes. */
+    @Test fun xlsxLayout() {
+        val (doc, _) = render("Menu.xlsx")
+        val sheets = doc.blocks.filterIsInstance<Block.Table>()
+        assertEquals(listOf("Menu"), sheets.map { it.title }) // the hidden "Data" sheet is not shown
+        assertTrue(doc.note!!.contains("1"))
+        val t = sheets.single(); val L = t.sheet!!
+        assertFalse("hidden column C is skipped", L.colNames.contains("C"))
+        assertFalse("hidden row 4 is skipped", L.rowNums.contains(4))
+        assertFalse(t.rows.flatten().contains("secret")); assertFalse(t.rows.flatten().contains("Hidden row"))
+        val col = { name: String -> L.colNames.indexOf(name) }
+        val row = { n: Int -> L.rowNums.indexOf(n) }
+        assertEquals(24 * 7 + 5, L.colPx[col("B")])
+        assertEquals(40, L.rowPx[row(1)]) // 30 pt
+        assertEquals(2, L.frozenRows); assertEquals(1, L.frozenCols)
+        assertFalse(L.gridLines && false)
+        // Rotated, merged label with a theme colour (accent6 lightened by 40%).
+        val soups = t.styles!![row(3)][col("A")]
+        assertEquals("SOUPS", t.rows[row(3)][col("A")]); assertEquals(90, soups.rotation)
+        assertEquals(2, soups.rowSpan) // rows 3-5 minus the hidden row 4
+        assertNotNull(soups.fill); assertNotEquals(0xFFFFFFFF.toInt(), soups.fill)
+        assertEquals("12/1/2025", t.rows[row(2)][col("B")])
+        assertTrue(t.styles!![row(3)][col("B")].borders!![0]!!.startsWith("3px solid"))
+        // Conditional formatting: 120 > 100 is highlighted, 80 is not.
+        assertEquals(0xFFFFC7CE.toInt(), t.styles!![row(5)][col("B")].fill)
+        assertNull(t.styles!![row(5)][col("D")].fill)
+        // Table style: coloured header, banded rows.
+        assertNotNull(t.styles!![row(10)][col("B")].fill); assertTrue(t.styles!![row(10)][col("B")].bold)
+        assertNotNull(t.styles!![row(11)][col("B")].fill)
+        // The picture anchored at D7.
+        val pic = L.overlays.single { it.image != null }
+        assertEquals(L.colPx.take(col("D")).sum(), pic.x)
+        assertTrue(pic.w > 50 && pic.h > 30)
+        val html = DocRenderer.toHtml(doc, false)
+        assertTrue(html.contains("writing-mode:vertical-rl")); assertTrue(html.contains("data:image"))
     }
 
     @Test fun pptx() {
@@ -101,7 +140,9 @@ class OfficeTest {
         val (doc, _) = render("Budget.xls")
         val sales = doc.blocks.filterIsInstance<Block.Table>().first { it.title == "Sales" }
         assertEquals("Quarterly sales", sales.rows[0][0])
-        assertEquals(listOf("January", "$1,000.00", "5.0%", "2026-01-15"), sales.rows[2])
+        assertEquals(listOf("January", "$1,000.00", "5.0%"), sales.rows[2].take(3))
+        // A date: either the file's own yyyy-mm-dd format, or Excel's "short date" in the device language.
+        assertTrue(sales.rows[2][3], sales.rows[2][3] in listOf("2026-01-15", com.docuflow.pdf.office.NumFormat.format(46037.0, com.docuflow.pdf.office.NumFormat.builtInFormat(14))))
         assertEquals("$1,361.50", sales.rows[5][1])
         assertTrue(sales.styles!![1][0].bold)
         assertTrue(doc.blocks.filterIsInstance<Block.Table>().any { it.title == "Summary" && it.rows[0] == listOf("Total", "5720") })

@@ -21,6 +21,7 @@ import com.docuflow.pdf.data.Prefs
 import com.docuflow.pdf.data.ThemeMode
 import com.docuflow.pdf.office.DocRenderer
 import com.docuflow.pdf.office.OfficeDoc
+import com.docuflow.pdf.office.Block
 import com.docuflow.pdf.office.OfficeParser
 import com.docuflow.pdf.t
 import com.docuflow.pdf.ui.*
@@ -39,10 +40,11 @@ fun DocViewerScreen(nav: NavController, path: String) {
     val file = remember { File(path) }
     var doc by remember { mutableStateOf<OfficeDoc?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    val sysDark = isSystemInDarkTheme()
-    var dark by remember { mutableStateOf(when (Prefs.themeMode.value) { ThemeMode.DARK -> true; ThemeMode.LIGHT -> false; else -> sysDark }) }
+    // Documents open in their own colours; night mode is the reader's choice (the sun/moon button).
+    var dark by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var sheetIndex by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(path) {
         runCatching { withContext(Dispatchers.IO) { OfficeParser.parse(file) } }
@@ -95,11 +97,17 @@ fun DocViewerScreen(nav: NavController, path: String) {
                     Button(onClick = { FileUtils.openWithOtherApp(ctx, file) }, Modifier.padding(24.dp)) { Text(t("Open with other app", "Başka uygulamayla aç")) }
                 }
                 d == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                else -> {
+                else -> Column(Modifier.fillMaxSize()) {
+                    // Workbooks: one sheet at a time, chosen with tabs (big workbooks stay fast).
+                    val sheets = d.blocks.filterIsInstance<Block.Table>().filter { it.sheet != null }
+                    if (sheets.size > 1) ScrollableTabRow(selectedTabIndex = sheetIndex.coerceIn(0, sheets.lastIndex), edgePadding = 8.dp) {
+                        sheets.forEachIndexed { i, sh -> Tab(selected = i == sheetIndex, onClick = { sheetIndex = i }, text = { Text(sh.title ?: "${i + 1}", maxLines = 1) }) }
+                    }
+                    val shown = if (sheets.size > 1) d.copy(blocks = listOf(sheets[sheetIndex.coerceIn(0, sheets.lastIndex)])) else d
                     // Slides are drawn to images, so build the page off the main thread.
-                    val html by produceState<String?>(null, d, dark) { value = withContext(Dispatchers.Default) { DocRenderer.toHtml(d, dark) } }
+                    val html by produceState<String?>(null, shown, dark) { value = null; value = withContext(Dispatchers.Default) { DocRenderer.toHtml(shown, dark) } }
                     val page = html
-                    if (page == null) CircularProgressIndicator(Modifier.align(Alignment.Center))
+                    if (page == null) Box(Modifier.fillMaxSize()) { CircularProgressIndicator(Modifier.align(Alignment.Center)) }
                     else AndroidView(factory = { c ->
                         WebView(c).apply {
                             settings.builtInZoomControls = true; settings.displayZoomControls = false

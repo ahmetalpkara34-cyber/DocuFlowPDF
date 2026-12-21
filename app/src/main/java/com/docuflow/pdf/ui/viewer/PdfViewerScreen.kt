@@ -43,6 +43,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -87,7 +88,17 @@ object OpenDoc {
     var renderFile: File? = null
 }
 
-private val invert = ColorMatrix(floatArrayOf(-1f, 0f, 0f, 0f, 255f, 0f, -1f, 0f, 0f, 255f, 0f, 0f, -1f, 0f, 255f, 0f, 0f, 0f, 1f, 0f))
+/**
+ * Night mode for page content: inverts brightness but keeps the hue (white paper turns black, black text turns
+ * white, red stays red). It is an inversion followed by a 180° hue rotation around the grey axis.
+ */
+private val invert = ColorMatrix(floatArrayOf(
+    1f / 3, -2f / 3, -2f / 3, 0f, 255f,
+    -2f / 3, 1f / 3, -2f / 3, 0f, 255f,
+    -2f / 3, -2f / 3, 1f / 3, 0f, 255f,
+    0f, 0f, 0f, 1f, 0f))
+/** Pictures are shown in their real colours at night, only a little dimmer. */
+private val dim = ColorMatrix(floatArrayOf(.82f, 0f, 0f, 0f, 0f, 0f, .82f, 0f, 0f, 0f, 0f, 0f, .82f, 0f, 0f, 0f, 0f, 0f, 1f, 0f))
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -116,6 +127,13 @@ fun PdfViewerScreen(nav: NavController, path: String, startPage: Int) {
     var texts by remember { mutableStateOf<List<String>?>(null) }
     var ttsOn by remember { mutableStateOf(false) }
     var hasForm by remember { mutableStateOf(false) }
+    // AI panel beside the page, and a translation written over the PDF that can be switched with the original.
+    var aiOpen by remember { mutableStateOf(false) }
+    val aiState = remember(path) { AiPanelState() }
+    var translated by remember { mutableStateOf<Pair<File, String>?>(null) }
+    var transRenderer by remember { mutableStateOf<PageRenderer?>(null) }
+    var showTranslated by remember { mutableStateOf(false) }
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
 
     fun open(pw: String?) = scope.launch {
         try {
@@ -147,7 +165,7 @@ fun PdfViewerScreen(nav: NavController, path: String, startPage: Int) {
     LaunchedEffect(path) { if (!file.exists()) error = t("File not found", "Dosya bulunamadı") else open(if (OpenDoc.path == path) OpenDoc.password else null) }
     DisposableEffect(Unit) {
         view.keepScreenOn = Prefs.keepScreenOn
-        onDispose { renderer?.close(); view.keepScreenOn = false; setFullscreen(view, false) }
+        onDispose { renderer?.close(); transRenderer?.close(); view.keepScreenOn = false; setFullscreen(view, false) }
     }
     LaunchedEffect(fullscreen) { setFullscreen(view, fullscreen); chrome = !fullscreen }
 
@@ -186,11 +204,15 @@ fun PdfViewerScreen(nav: NavController, path: String, startPage: Int) {
     val bg = if (night) Color(0xFF111111) else Color(0xFFE9E9EE)
 
     Box(Modifier.fillMaxSize().background(bg)) {
-        when {
-            error != null -> EmptyState(Icons.Default.ErrorOutline, t("Cannot open this PDF", "Bu PDF açılamıyor"), error!!)
-            r == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-            reflow -> ReflowView(texts, night) { chrome = !chrome }
-            else -> PagesView(r, scrollMode, orientation, night, listState, pagerState) { if (!fullscreen) chrome = !chrome else fullscreen = false }
+        Box(Modifier.fillMaxSize().padding(end = if (wide && aiOpen) 380.dp else 0.dp)) {
+            when {
+                error != null -> EmptyState(Icons.Default.ErrorOutline, t("Cannot open this PDF", "Bu PDF açılamıyor"), error!!)
+                r == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                reflow -> ReflowView(texts, night) { chrome = !chrome }
+                else -> PagesView(transRenderer?.takeIf { showTranslated } ?: r, scrollMode, orientation, night, listState, pagerState) {
+                    if (!fullscreen) chrome = !chrome else fullscreen = false
+                }
+            }
         }
 
         // ---------------- top bar ----------------
@@ -239,7 +261,7 @@ fun PdfViewerScreen(nav: NavController, path: String, startPage: Int) {
                                 item(Icons.Default.Draw, t("Sign", "İmzala")) { nav.navigate(Routes.editor(path, "sign", current)) }
                                 item(Icons.Default.EditNote, t("Fill form", "Form doldur")) { nav.navigate(Routes.form(path)) }
                                 item(Icons.Default.VerifiedUser, t("Digital signature", "Dijital imza")) { nav.navigate(Routes.dsign(path)) }
-                                item(Icons.Default.AutoAwesome, t("AI assistant", "AI asistan")) { nav.navigate(Routes.ai(path)) }
+                                item(Icons.Default.AutoAwesome, t("AI assistant", "AI asistan")) { aiOpen = true }
                                 item(Icons.Default.Share, t("Share", "Paylaş")) { FileUtils.share(ctx, listOf(file)) }
                                 item(Icons.Default.Print, t("Print", "Yazdır")) { FileUtils.print(ctx, OpenDoc.renderFile ?: file) }
                             }
@@ -265,7 +287,7 @@ fun PdfViewerScreen(nav: NavController, path: String, startPage: Int) {
                         BottomTool(Icons.Default.Draw, t("Sign", "İmza")) { nav.navigate(Routes.editor(path, "sign", current)) }
                         BottomTool(Icons.AutoMirrored.Filled.MenuBook, t("Reflow", "Akış")) { reflow = !reflow; if (reflow) loadTexts {} }
                         BottomTool(Icons.Default.RecordVoiceOver, t("Listen", "Dinle")) { loadTexts { ttsOn = true } }
-                        BottomTool(Icons.Default.AutoAwesome, "AI") { nav.navigate(Routes.ai(path)) }
+                        BottomTool(Icons.Default.AutoAwesome, "AI") { aiOpen = !aiOpen }
                     }
                 }
             }
@@ -289,6 +311,35 @@ fun PdfViewerScreen(nav: NavController, path: String, startPage: Int) {
                 .clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = .55f)).padding(horizontal = 10.dp, vertical = 4.dp),
             color = Color.White, fontSize = 12.sp
         )
+
+        // Original / translation switch, once the PDF has been translated.
+        translated?.let { (tf, label) ->
+            if (chrome && !(aiOpen && !wide)) Surface(
+                Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = if (hasForm) 130.dp else 70.dp),
+                shape = RoundedCornerShape(24.dp), shadowElevation = 4.dp
+            ) {
+                Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FilterChip(!showTranslated, { showTranslated = false }, { Text(t("Original", "Orijinal")) })
+                    Spacer(Modifier.width(6.dp))
+                    FilterChip(showTranslated, { showTranslated = true }, { Text(label) }, leadingIcon = { Icon(Icons.Default.Translate, null, Modifier.size(16.dp)) })
+                    IconButton(onClick = { FileUtils.share(ctx, listOf(tf)) }) { Icon(Icons.Default.Share, t("Share", "Paylaş"), Modifier.size(20.dp)) }
+                }
+            }
+        }
+
+        // The AI panel: beside the pages on tablets, sliding over them from the right on phones.
+        AnimatedVisibility(aiOpen, enter = androidx.compose.animation.slideInHorizontally { it }, exit = androidx.compose.animation.slideOutHorizontally { it },
+            modifier = Modifier.align(Alignment.CenterEnd)) {
+            AiPanel(aiState, file, pageCount, if (wide) Modifier.width(380.dp).fillMaxHeight() else Modifier.fillMaxWidth(.88f).fillMaxHeight(),
+                onGoTo = { p -> goTo(p); if (!wide) aiOpen = false },
+                onTranslated = { out, label ->
+                    scope.launch {
+                        val nr = withContext(Dispatchers.IO) { runCatching { PageRenderer.open(out) }.getOrNull() }
+                        if (nr != null) { transRenderer?.close(); transRenderer = nr; translated = out to label; showTranslated = true; if (!wide) aiOpen = false }
+                    }
+                },
+                onClose = { aiOpen = false })
+        }
 
         if (ttsOn) texts?.let { tx ->
             ReadAloudBar(tx, current, Modifier.align(Alignment.BottomCenter), onPage = { goTo(it) }) { ttsOn = false }
@@ -451,9 +502,40 @@ private fun PageImage(r: PageRenderer, cache: BitmapCache, index: Int, widthPx: 
         val b = withContext(Dispatchers.IO) { runCatching { r.render(index, target) }.getOrNull() }
         if (b != null) { cache.put(key, b); value = b }
     }
+    // At night, find the pictures on the page so they keep their real colours (not a photo negative).
+    val pictures by produceState<List<android.graphics.RectF>?>(null, night, index) {
+        if (!night) { value = null; return@produceState }
+        val f = OpenDoc.renderFile ?: return@produceState
+        value = withContext(Dispatchers.IO) { runCatching { com.docuflow.pdf.pdf.PageImages.rects(f, index) }.getOrNull() } ?: emptyList()
+    }
     Box(modifier.aspectRatio(pw / ph).shadow(2.dp).background(if (night) Color.Black else Color.White)) {
         bmp?.let {
-            Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), colorFilter = if (night) ColorFilter.colorMatrix(invert) else null)
+            if (!night) Image(it.asImageBitmap(), null, Modifier.fillMaxSize())
+            else {
+                val img = remember(it) { it.asImageBitmap() }
+                val rects = pictures.orEmpty()
+                // A scanned page or a photo is one big picture: just dim it instead of inverting.
+                val scan = rects.any { r -> r.width() * r.height() > .6f }
+                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                    val dst = IntSize(size.width.toInt(), size.height.toInt())
+                    if (scan) drawImage(img, dstSize = dst, colorFilter = ColorFilter.colorMatrix(dim))
+                    else {
+                        drawImage(img, dstSize = dst, colorFilter = ColorFilter.colorMatrix(invert))
+                        rects.forEach { r ->
+                            // Round outwards so no inverted hairline is left around a picture.
+                            fun lo(v: Float, n: Int) = kotlin.math.floor(v * n).toInt().coerceIn(0, n)
+                            fun hi(v: Float, n: Int) = kotlin.math.ceil(v * n).toInt().coerceIn(0, n)
+                            val sx = lo(r.left, img.width); val sy = lo(r.top, img.height)
+                            val sw = hi(r.right, img.width) - sx; val sh = hi(r.bottom, img.height) - sy
+                            val dx = lo(r.left, dst.width); val dy = lo(r.top, dst.height)
+                            if (sw > 0 && sh > 0) drawImage(img, srcOffset = IntOffset(sx, sy), srcSize = IntSize(sw, sh),
+                                dstOffset = IntOffset(dx, dy),
+                                dstSize = IntSize(hi(r.right, dst.width) - dx, hi(r.bottom, dst.height) - dy),
+                                colorFilter = ColorFilter.colorMatrix(dim))
+                        }
+                    }
+                }
+            }
         } ?: CircularProgressIndicator(Modifier.align(Alignment.Center).size(24.dp), strokeWidth = 2.dp)
     }
 }

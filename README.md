@@ -19,7 +19,9 @@ Most free PDF apps make you watch ads after every action or lock basic tools beh
 - Open **PDF, Word (.docx, .doc), Excel (.xlsx, .xls), PowerPoint (.pptx, .ppt), TXT and CSV** files
 - Continuous scroll or page-by-page, vertical or horizontal
 - Pinch and double-tap zoom, full screen, jump to page
-- Night mode and a **reflow mode** for easy reading on small screens
+- **Smart night mode**: text and white paper turn dark, while photos and scanned pages keep their real colours
+- **Reflow mode** for easy reading on small screens
+- **Spreadsheets that look like Excel**: one tab per sheet, real column widths and row heights, colours and theme colours, borders, merged and rotated cells, number and date formats, pictures and logos, check boxes, conditional formatting, table styles and frozen header rows; hidden sheets, rows and columns stay hidden
 - Bookmarks, table of contents and remembered reading position
 - Full-text search with highlighted results
 - **Read aloud** (text-to-speech) with speed control
@@ -55,6 +57,9 @@ Most free PDF apps make you watch ads after every action or lock basic tools beh
 
 ### AI assistant (optional)
 Summarize, list key points, make a mind map or outline, translate (16 languages), rewrite, shorten or expand, check grammar, find sensitive information, or ask questions about a document.
+
+- **Side panel while you read:** tap **AI** in the PDF reader and the assistant slides in beside the page (on tablets and in landscape it sits next to the PDF). Summaries, outlines and answers mention the pages they come from, like *(p. 3)*: tap one to jump there.
+- **Translate on the PDF itself:** the translation is written over each paragraph in the same place, size and colour, keeping pictures and layout. It is saved as a new PDF, and a switch at the top flips between the original and the translation. Languages written in Latin or Cyrillic letters are drawn on the page; others (Arabic, Chinese, Hindi, Japanese, Korean) are shown as text in the panel.
 
 **Works without an account or key:** summary, key points, mind map, outline, shorten, translation, the sensitive-information check and questions run **on your phone**. These are basic: summaries pick the most important sentences from the document rather than writing new ones. Translation uses Google ML Kit and downloads each language's model (about 30 MB) the first time you use it.
 
@@ -137,6 +142,7 @@ app/src/main/java/com/docuflow/pdf/
 - OCR recognizes Latin-script languages only (English, Turkish, German, French and so on).
 - Office rendering covers common formatting (headings, bold and italic, lists, tables, images), not every feature. Numbered lists in legacy `.doc` files are shown with bullets.
 - The on-device AI is basic; Gemini (free key) and Claude (paid key) give much better results.
+- Translating a PDF in place works on text pages: scanned pages need OCR first, and pages turned sideways are left untranslated. Long translations are shrunk to fit their box.
 - So far the app has been tested on the Android emulator, not on many real phones. Bug reports are very welcome.
 
 ## Contributing

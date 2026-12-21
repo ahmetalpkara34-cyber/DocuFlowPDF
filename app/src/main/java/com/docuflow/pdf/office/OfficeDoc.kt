@@ -19,7 +19,23 @@ enum class FontKind { SANS, SERIF, MONO }
 data class CellStyle(
     val bold: Boolean = false, val italic: Boolean = false, val color: Int? = null, val fill: Int? = null,
     val align: Int = -1 /* -1 auto, 0 left, 1 center, 2 right */, val colSpan: Int = 1, val rowSpan: Int = 1,
-    val hidden: Boolean = false
+    val hidden: Boolean = false,
+    val underline: Boolean = false, val strike: Boolean = false, val sizePt: Float? = null,
+    val vAlign: Int = 2 /* 0 top, 1 middle, 2 bottom */, val wrap: Boolean = false,
+    /** Excel text rotation: 1-90 counter-clockwise, 91-180 clockwise (value - 90), 255 stacked letters. */
+    val rotation: Int = 0,
+    /** CSS borders: top, right, bottom, left (null = none). */
+    val borders: List<String?>? = null, val indent: Int = 0
+)
+
+/** A picture or form control drawn over a sheet, in pixels from the top-left of the visible grid. */
+class SheetOverlay(val x: Int, val y: Int, val w: Int, val h: Int, val image: ByteArray?, val label: String?)
+
+/** How a spreadsheet looks: real column widths and row heights (px), headers, frozen panes, pictures. */
+class SheetLayout(
+    val colPx: List<Int>, val rowPx: List<Int>, val colNames: List<String>, val rowNums: List<Int>,
+    val overlays: List<SheetOverlay>, val frozenRows: Int, val frozenCols: Int, val gridLines: Boolean,
+    val defaultSizePt: Float
 )
 
 /** A positioned element of a slide. Coordinates are fractions (0..1) of the slide size. */
@@ -40,7 +56,9 @@ sealed class Block {
     data class Image(val bytes: ByteArray, val widthPt: Float? = null, val heightPt: Float? = null) : Block()
     data class Table(
         val rows: List<List<String>>, val title: String? = null,
-        val styles: List<List<CellStyle>>? = null, val colWidths: List<Float>? = null, val headerRow: Boolean = false
+        val styles: List<List<CellStyle>>? = null, val colWidths: List<Float>? = null, val headerRow: Boolean = false,
+        /** Set for spreadsheets: draw like Excel instead of as a document table. */
+        val sheet: SheetLayout? = null
     ) : Block()
     data class Slide(
         val number: Int, val blocks: List<Block>, val shapes: List<Shape> = emptyList(),

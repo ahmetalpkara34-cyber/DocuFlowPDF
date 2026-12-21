@@ -20,16 +20,34 @@ object NumFormat {
         46 to "[h]:mm:ss", 47 to "mm:ss.0", 48 to "##0.0E+0", 49 to "@"
     )
 
-    fun builtInFormat(id: Int): String? = builtIn[id]
+    /** Format 14 is "short date in the reader's locale" (Excel shows 15.01.2026 in Turkish, 1/15/2026 in US English). */
+    fun builtInFormat(id: Int): String? = if (id == 14) localShortDate() else builtIn[id]
 
-    fun isDateFormat(fmt: String): Boolean {
+    fun localShortDate(): String {
+        val pattern = (java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT, Locale.getDefault()) as? SimpleDateFormat)?.toPattern()
+            ?: return "yyyy-mm-dd"
+        val y = if (pattern.contains("yyyy")) pattern else pattern.replace(Regex("y+"), "yyyy")
+        return y.replace('M', 'm').replace("'", "")
+    }
+
+    private val rxCache = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+    /** Number formatting runs for every cell: compile each pattern once. */
+    private fun rx(p: String): Regex = rxCache.getOrPut(p) { Regex(p) }
+    private val dateCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    private val reQuoted = Regex("\"[^\"]*\""); private val reBracket = Regex("\\[[^\\]]*\\]")
+    private val reEscaped = Regex("\\\\."); private val rePad = Regex("_.")
+
+    /** Called for every number cell, so the answer is kept per format string. */
+    fun isDateFormat(fmt: String): Boolean = dateCache.getOrPut(fmt) { isDateFormatUncached(fmt) }
+
+    private fun isDateFormatUncached(fmt: String): Boolean {
         val f = stripLiterals(fmt).lowercase()
         if (f.contains("general")) return false
         return f.any { it == 'y' || it == 'd' || it == 'h' || it == 's' } || (f.contains('m') && !f.contains('0') && !f.contains('#'))
     }
 
     private fun stripLiterals(fmt: String): String =
-        fmt.replace(Regex("\"[^\"]*\""), "").replace(Regex("\\[[^\\]]*\\]"), "").replace(Regex("\\\\."), "").replace(Regex("_."), "")
+        fmt.replace(reQuoted, "").replace(reBracket, "").replace(reEscaped, "").replace(rePad, "")
 
     /** Formats [v] with an Excel number format string. */
     fun format(v: Double, fmtIn: String?): String {
@@ -48,7 +66,7 @@ object NumFormat {
         if (v.isNaN() || v.isInfinite()) return v.toString()
         if (v == Math.floor(v) && Math.abs(v) < 1e15) return v.toLong().toString()
         val abs = Math.abs(v)
-        if (abs >= 1e11 || abs < 1e-9) return String.format(Locale.US, "%.5E", v).replace(Regex("0+E"), "E").replace(".E", "E")
+        if (abs >= 1e11 || abs < 1e-9) return String.format(Locale.US, "%.5E", v).replace(rx("0+E"), "E").replace(".E", "E")
         // Like Excel's General format in a standard-width cell: at most 11 characters.
         var digits = 10
         while (true) {
@@ -74,11 +92,11 @@ object NumFormat {
 
     private fun formatNumber(v: Double, section: String): String {
         // Literal prefix/suffix: quoted text, escaped chars and currency codes such as [$€-407].
-        val currency = Regex("\\[\\$([^\\]-]*)[^\\]]*\\]").find(section)?.groupValues?.get(1) ?: ""
-        var s = section.replace(Regex("\\[\\$[^\\]]*\\]"), currency.replace("\\", "\\\\").replace("$", "\\$"))
-            .replace(Regex("\\[[^\\]]*\\]"), "")
-        s = s.replace(Regex("_."), " ").replace("*", "")
-        val core = Regex("[#0?,.%E+\\-]*[#0?][#0?,.%E+\\-]*").find(stripQuotes(s)) ?: return general(v)
+        val currency = rx("\\[\\$([^\\]-]*)[^\\]]*\\]").find(section)?.groupValues?.get(1) ?: ""
+        var s = section.replace(rx("\\[\\$[^\\]]*\\]"), currency.replace("\\", "\\\\").replace("$", "\\$"))
+            .replace(rx("\\[[^\\]]*\\]"), "")
+        s = s.replace(rx("_."), " ").replace("*", "")
+        val core = rx("[#0?,.%E+\\-]*[#0?][#0?,.%E+\\-]*").find(stripQuotes(s)) ?: return general(v)
         val plain = stripQuotes(s)
         val prefix = plain.substring(0, core.range.first)
         val suffix = plain.substring(core.range.last + 1)
@@ -134,7 +152,7 @@ object NumFormat {
         // Keep quoted text and escaped characters (e.g. yyyy\-mm\-dd) as literals.
         val literals = mutableListOf<String>()
         val pre = StringBuilder(); var k = 0
-        val sec = section.replace(Regex("\\[(h+|m+|s+)\\]"), "$1").replace(Regex("\\[[^\\]]*\\]"), "")
+        val sec = section.replace(rx("\\[(h+|m+|s+)\\]"), "$1").replace(rx("\\[[^\\]]*\\]"), "")
         while (k < sec.length) {
             val c = sec[k]
             when {

@@ -41,7 +41,10 @@ object DocRenderer {
     fun toHtml(doc: OfficeDoc, dark: Boolean): String {
         val sb = StringBuilder()
         val bg = if (dark) "#121212" else "#f2f2f5"; val paper = if (dark) "#1e1e1e" else "#fff"; val fg = if (dark) "#e6e6e6" else "#222"
-        sb.append("""<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+        // Spreadsheets open zoomed out, like Excel on a phone: a wide sheet fits up to about 800 px, then scrolls.
+        val sheetW = doc.blocks.filterIsInstance<Block.Table>().mapNotNull { it.sheet }.maxOfOrNull { 40 + it.colPx.sum() + 30 }
+        val viewport = if (sheetW != null) "width=${sheetW.coerceIn(360, 800)}" else "width=device-width, initial-scale=1"
+        sb.append("""<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="$viewport">
 <style>body{margin:0;background:$bg;color:$fg;font-family:sans-serif;line-height:1.45}
 .page{background:$paper;margin:12px;padding:20px;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.15);overflow-x:auto}
 img{max-width:100%;height:auto}table{border-collapse:collapse;font-size:13px;margin:.4em 0}td{border:1px solid #9995;padding:3px 7px;vertical-align:top}
@@ -50,7 +53,8 @@ img{max-width:100%;height:auto}table{border-collapse:collapse;font-size:13px;mar
 .sn{font-size:12px;opacity:.6;margin:12px 14px -6px}.note{font-size:12px;opacity:.75;margin:10px 14px}
 .tabs{position:sticky;top:0;background:$bg;padding:8px 12px;display:flex;gap:8px;overflow-x:auto}
 .tabs a{padding:4px 12px;border-radius:14px;background:#e5383b22;color:inherit;text-decoration:none;white-space:nowrap}
-.dark-adapt{${if (dark) "filter:none" else ""}}</style></head><body>""")
+.dark-adapt{${if (dark) "filter:none" else ""}}
+.xlpage{margin:8px;overflow:visible}${SheetHtml.css(dark)}</style></head><body>""")
         doc.note?.let { sb.append("<div class='note'>ⓘ ${esc(it)}</div>") }
         val tables = doc.blocks.filterIsInstance<Block.Table>().filter { it.title != null }
         if (tables.size > 1) {
@@ -71,14 +75,23 @@ img{max-width:100%;height:auto}table{border-collapse:collapse;font-size:13px;mar
                 sb.append("<div class='page' style='display:none'>")
                 b.blocks.forEach { htmlBlock(sb, it, dark) }
             }
-            is Block.Table -> {
+            is Block.Table -> if (b.sheet != null) {
+                sb.append("</div><div class='xlpage' id='s${tIndex++}'>")
+                if (tables.size > 1) sb.append("<h3>${esc(b.title ?: "")}</h3>")
+                SheetHtml.html(sb, b, dark)
+                sb.append("</div><div class='page'>")
+            } else {
                 if (b.title != null) sb.append("</div><div class='page sheet' id='s${tIndex++}'><h3>${esc(b.title)}</h3>")
                 htmlBlock(sb, b, dark)
             }
             else -> htmlBlock(sb, b, dark)
         }
         sb.append("</div></body></html>")
-        return sb.toString().replace("<div class='page'></div>", "").replace("<div class='page' style='display:none'></div>", "")
+        // Drop empty page boxes in place (no extra copies of a big page).
+        for (empty in arrayOf("<div class='page'></div>", "<div class='page' style='display:none'></div>")) {
+            var i = sb.indexOf(empty); while (i >= 0) { sb.delete(i, i + empty.length); i = sb.indexOf(empty, i) }
+        }
+        return sb.toString()
     }
 
     private fun htmlRuns(sb: StringBuilder, runs: List<Run>, dark: Boolean) {

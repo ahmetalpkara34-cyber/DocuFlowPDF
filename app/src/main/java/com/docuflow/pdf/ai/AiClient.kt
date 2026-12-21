@@ -79,7 +79,10 @@ object AiClient {
 
     data class Result(val text: String, val truncated: Boolean)
 
-    suspend fun run(action: AiAction, documentText: String, language: String = "English", question: String = ""): Result =
+    /** Added for the reader's side panel: page references become links that jump to the page. */
+    private const val CITE = " When a point comes from a specific page (pages are marked [Page N]), add the page in brackets right after it, like (p. 3)."
+
+    suspend fun run(action: AiAction, documentText: String, language: String = "English", question: String = "", citePages: Boolean = false): Result =
         withContext(Dispatchers.IO) {
             if (documentText.isBlank()) throw AiException(t("This document has no readable text.", "Bu belgede okunabilir metin yok."))
             val provider = Prefs.cloudAi
@@ -87,10 +90,20 @@ object AiClient {
             val max = if (provider == AiProvider.GEMINI) GeminiClient.MAX_CHARS else MAX_CHARS
             val truncated = documentText.length > max
             val text = if (truncated) documentText.take(max) else documentText
-            val prompt = "${instruction(action, language, question)}\n\n<document>\n$text\n</document>"
+            val cite = if (citePages && action in setOf(AiAction.SUMMARIZE, AiAction.KEY_POINTS, AiAction.OUTLINE, AiAction.MIND_MAP, AiAction.ASK, AiAction.SENSITIVE)) CITE else ""
+            val prompt = "${instruction(action, language, question)}$cite\n\n<document>\n$text\n</document>"
             val out = if (provider == AiProvider.GEMINI) GeminiClient.generate(Prefs.geminiKey, SYSTEM, prompt) else claude(prompt)
             Result(out, truncated)
         }
+
+    /** A plain request with the chosen online service (used to translate a PDF in place). Null when no key is set. */
+    suspend fun complete(prompt: String): String? = withContext(Dispatchers.IO) {
+        when (Prefs.cloudAi) {
+            AiProvider.GEMINI -> GeminiClient.generate(Prefs.geminiKey, "You are a professional translator.", prompt)
+            AiProvider.CLAUDE -> claude(prompt)
+            else -> null
+        }
+    }
 
     private fun claude(prompt: String): String {
             val params = MessageCreateParams.builder()

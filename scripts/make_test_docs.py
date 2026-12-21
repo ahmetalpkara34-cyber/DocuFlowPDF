@@ -127,6 +127,45 @@ ws2["A1"] = "Total"
 ws2["B1"] = 5720
 wb.save(os.path.join(out, "Budget.xlsx"))
 
+# Excel menu: theme colours with tint, hidden rows/columns, row and column styles, widths, rotated text,
+# borders, a picture, conditional formatting, a styled table, frozen panes, a hidden sheet, short dates
+from openpyxl.styles import Border, Side
+from openpyxl.styles.colors import Color as XColor
+from openpyxl.drawing.image import Image as XImage
+from openpyxl.formatting.rule import CellIsRule
+from openpyxl.worksheet.table import Table, TableStyleInfo
+wb = Workbook()
+ws = wb.active
+ws.title = "Menu"
+ws.freeze_panes = "B3"
+ws.column_dimensions["A"].width = 6
+ws.column_dimensions["B"].width = 24
+ws.column_dimensions["C"].hidden = True
+ws.column_dimensions["D"].width = 24
+ws["A3"] = "SOUPS"; ws.merge_cells("A3:A5")
+ws["A3"].alignment = Alignment(text_rotation=90, horizontal="center", vertical="center")
+ws["A3"].fill = PatternFill("solid", fgColor=XColor(theme=9, tint=0.4))
+ws["B1"] = "Monday"; ws["D1"] = "Tuesday"
+ws["B2"] = datetime.date(2025, 12, 1)
+ws["D2"] = datetime.date(2025, 12, 2)
+for c in ("B2", "D2"):
+    ws[c].number_format = "m/d/yyyy"
+ws["C3"] = "secret"
+ws["B3"] = "Tomato soup"; ws["D3"] = "Lentil soup"
+ws["B4"] = "Hidden row"; ws.row_dimensions[4].hidden = True
+ws["B5"] = 120; ws["D5"] = 80
+thick = Side(style="thick", color="000000")
+ws["B3"].border = Border(top=thick, left=thick)
+ws.row_dimensions[1].height = 30
+ws.conditional_formatting.add("B5:D5", CellIsRule(operator="greaterThan", formula=["100"], fill=PatternFill("solid", bgColor="FFC7CE")))
+img = XImage(png); img.anchor = "D7"; ws.add_image(img)
+for r, (dish, kcal) in enumerate([("Dish", "Kcal"), ("Soup", 120), ("Salad", 90), ("Pie", 300)], start=10):
+    ws.cell(r, 2, dish); ws.cell(r, 3, "Note" if r == 10 else None); ws.cell(r, 4, kcal)
+tab = Table(displayName="Dishes", ref="B10:D13"); tab.tableStyleInfo = TableStyleInfo(name="TableStyleMedium2", showRowStripes=True)
+ws.add_table(tab)
+hidden = wb.create_sheet("Data"); hidden["A1"] = "internal"; hidden.sheet_state = "hidden"
+wb.save(os.path.join(out, "Menu.xlsx"))
+
 # PowerPoint deck: title slide, bullets, filled shape, picture, table
 from pptx import Presentation
 from pptx.util import Inches as PI, Pt as PPt

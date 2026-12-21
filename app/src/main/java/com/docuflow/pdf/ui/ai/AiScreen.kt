@@ -52,7 +52,7 @@ import java.util.Locale
 
 private data class AiResult(val action: AiAction, val text: String, val note: String?)
 
-private val languages = listOf("Türkçe" to "Turkish", "English" to "English", "Deutsch" to "German", "Español" to "Spanish", "Français" to "French",
+internal val aiLanguages = listOf("Türkçe" to "Turkish", "English" to "English", "Deutsch" to "German", "Español" to "Spanish", "Français" to "French",
     "Italiano" to "Italian", "Português" to "Portuguese", "Русский" to "Russian", "العربية" to "Arabic", "中文" to "Chinese (Simplified)",
     "日本語" to "Japanese", "한국어" to "Korean", "हिन्दी" to "Hindi", "Nederlands" to "Dutch", "Polski" to "Polish", "Українська" to "Ukrainian")
 
@@ -158,7 +158,7 @@ fun AiScreen(nav: NavController, path: String) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AiAction.entries.filter { it != AiAction.ASK }.forEach { a ->
                         AssistChip(onClick = { run(a) }, enabled = ready && (hasKey || a in OfflineAi.supported), label = { Text(a.label) },
-                            leadingIcon = { if (running == a) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp) else Icon(icon(a), null, Modifier.size(18.dp)) })
+                            leadingIcon = { if (running == a) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp) else Icon(aiIcon(a), null, Modifier.size(18.dp)) })
                     }
                 }
                 if (running == AiAction.TRANSLATE && !hasKey) Text(
@@ -168,9 +168,9 @@ fun AiScreen(nav: NavController, path: String) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(t("Translate to:", "Çeviri dili:"), fontSize = 13.sp)
                     Box {
-                        TextButton(onClick = { langMenu = true }) { Text(languages.firstOrNull { it.second == lang }?.first ?: lang); Icon(Icons.Default.ArrowDropDown, null) }
+                        TextButton(onClick = { langMenu = true }) { Text(aiLanguages.firstOrNull { it.second == lang }?.first ?: lang); Icon(Icons.Default.ArrowDropDown, null) }
                         DropdownMenu(langMenu, { langMenu = false }) {
-                            languages.forEach { (label, en) -> DropdownMenuItem(text = { Text(label) }, onClick = { lang = en; langMenu = false }) }
+                            aiLanguages.forEach { (label, en) -> DropdownMenuItem(text = { Text(label) }, onClick = { lang = en; langMenu = false }) }
                         }
                     }
                 }
@@ -223,7 +223,7 @@ fun AiScreen(nav: NavController, path: String) {
         { picker = false; if (file == null) nav.popBackStack() }) { picker = false; file = it.first(); results.clear() }
 }
 
-private fun icon(a: AiAction) = when (a) {
+internal fun aiIcon(a: AiAction) = when (a) {
     AiAction.SUMMARIZE -> Icons.Default.Summarize
     AiAction.KEY_POINTS -> Icons.Default.FormatListBulleted
     AiAction.MIND_MAP -> Icons.Default.AccountTree
