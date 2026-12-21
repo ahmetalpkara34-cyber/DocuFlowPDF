@@ -49,6 +49,30 @@ class PdfOpsTest {
         assertTrue(region, region.contains("Annual"))
     }
 
+    /** Annotations made in other apps (here a red square with no stored appearance) are drawn by the viewer. */
+    @Test fun otherAppsAnnotationsAreShown() {
+        val annotated = File(dir, "annotated.pdf")
+        com.tom_roush.pdfbox.pdmodel.PDDocument.load(src).use { doc ->
+            val page = doc.getPage(0)
+            val box = page.cropBox
+            val sq = com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationSquareCircle(
+                com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationSquareCircle.SUB_TYPE_SQUARE)
+            sq.rectangle = com.tom_roush.pdfbox.pdmodel.common.PDRectangle(box.width * .4f, box.height * .4f, box.width * .2f, box.height * .2f)
+            val red = com.tom_roush.pdfbox.pdmodel.graphics.color.PDColor(floatArrayOf(1f, 0f, 0f),
+                com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceRGB.INSTANCE)
+            sq.color = red; sq.interiorColor = red
+            page.annotations.add(sq)
+            doc.save(annotated)
+        }
+        val view = File(dir, "annotated_view.pdf")
+        assertTrue(PdfOps.viewCopy(annotated, view))
+        val bmp = PageRenderer.open(view).use { it.render(0, 400) }
+        val px = bmp.getPixel(200, bmp.height / 2)
+        assertTrue("square should be drawn", Color.red(px) > 200 && Color.green(px) < 80)
+        // A plain PDF needs no copy.
+        assertFalse(PdfOps.viewCopy(src, File(dir, "plain_view.pdf")))
+    }
+
     @Test fun mergeSplitExtractOrganize() {
         val m = File(dir, "m.pdf"); PdfOps.merge(listOf(src, src), m); assertEquals(10, PdfOps.pageCount(m))
         val parts = PdfOps.splitEvery(m, 3, dir, "p"); assertEquals(4, parts.size); assertEquals(1, PdfOps.pageCount(parts.last()))

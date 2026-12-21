@@ -67,6 +67,7 @@ fun FileActionsSheet(nav: NavController, doc: DocFile, onDismiss: () -> Unit) {
             ActionRow(Icons.Default.DriveFileRenameOutline, t("Rename", "Yeniden adlandır")) { rename = true }
             if (isPdf) {
                 ActionRow(Icons.Default.Print, t("Print", "Yazdır")) { go { FileUtils.print(ctx, doc.file) } }
+                ActionRow(Icons.Default.VerifiedUser, t("Digital signature", "Dijital imza")) { go { nav.navigate(Routes.dsign(doc.path)) } }
                 ActionRow(Icons.Default.Lock, t("Set password", "Şifre koy")) { go { nav.navigate(Routes.tool("protect", doc.path)) } }
                 ActionRow(Icons.Default.ViewModule, t("Organize pages", "Sayfaları düzenle")) { go { nav.navigate(Routes.organize(doc.path)) } }
             }

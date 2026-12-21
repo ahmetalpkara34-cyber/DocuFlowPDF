@@ -1,5 +1,7 @@
 package com.docuflow.pdf.ui.ai
 
+import com.docuflow.pdf.pdf.Ocr
+import com.docuflow.pdf.ai.OfflineAi
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -28,6 +30,7 @@ import androidx.navigation.NavController
 import com.docuflow.pdf.ai.AiAction
 import com.docuflow.pdf.ai.AiClient
 import com.docuflow.pdf.ai.AiException
+import com.docuflow.pdf.ai.AiProvider
 import com.docuflow.pdf.data.DocFile
 import com.docuflow.pdf.data.DocType
 import com.docuflow.pdf.data.FileRepository
@@ -35,6 +38,7 @@ import com.docuflow.pdf.data.Prefs
 import com.docuflow.pdf.office.Block
 import com.docuflow.pdf.office.DocRenderer
 import com.docuflow.pdf.office.OfficeParser
+import com.docuflow.pdf.office.plainText
 import com.docuflow.pdf.pdf.PdfOps
 import com.docuflow.pdf.t
 import com.docuflow.pdf.ui.*
@@ -54,15 +58,10 @@ private val languages = listOf("Türkçe" to "Turkish", "English" to "English", 
 
 /** Extracts plain text from any supported document. */
 fun documentText(f: File, password: String?): String = when (DocType.of(f.name)) {
-    DocType.PDF -> PdfOps.extractTextPages(f, password).mapIndexed { i, s -> "[Page ${i + 1}]\n$s" }.joinToString("\n\n")
-    else -> OfficeParser.parse(f).blocks.joinToString("\n") { blockText(it) }
-}
-
-private fun blockText(b: Block): String = when (b) {
-    is Block.Para -> b.runs.joinToString("") { it.text }
-    is Block.Table -> (b.title?.let { "[$it]\n" } ?: "") + b.rows.joinToString("\n") { it.joinToString(" | ") }
-    is Block.Slide -> "[Slide ${b.number}]\n" + b.blocks.joinToString("\n") { blockText(it) }
-    else -> ""
+    DocType.PDF -> PdfOps.extractTextPages(f, password)
+        .let { pages -> if (pages.joinToString("").isBlank() && password.isNullOrEmpty()) Ocr.pdfText(f) else pages }
+        .mapIndexed { i, s -> "[Page ${i + 1}]\n$s" }.joinToString("\n\n")
+    else -> OfficeParser.parse(f).blocks.joinToString("\n") { it.plainText() }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -80,7 +79,8 @@ fun AiScreen(nav: NavController, path: String) {
     var langMenu by remember { mutableStateOf(false) }
     var question by remember { mutableStateOf("") }
     var picker by remember { mutableStateOf(path.isEmpty()) }
-    val hasKey = remember(Prefs.revision.value) { Prefs.apiKey.isNotBlank() }
+    val cloud = remember(Prefs.revision.value) { Prefs.cloudAi }
+    val hasKey = cloud != null
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
     DisposableEffect(Unit) { onDispose { tts?.shutdown() } }
 
@@ -89,7 +89,7 @@ fun AiScreen(nav: NavController, path: String) {
         text = null; loadError = null
         val pw = if (OpenDoc.path == f.absolutePath) OpenDoc.password else null
         runCatching { withContext(Dispatchers.IO) { documentText(f, pw) } }
-            .onSuccess { text = it; if (it.isBlank()) loadError = t("No readable text in this document (it may be a scan).", "Bu belgede okunabilir metin yok (taranmış olabilir).") }
+            .onSuccess { text = it; if (it.isBlank()) loadError = t("No readable text was found in this document.", "Bu belgede okunabilir metin bulunamadı.") }
             .onFailure { loadError = it.message ?: "Error" }
     }
 
@@ -98,21 +98,38 @@ fun AiScreen(nav: NavController, path: String) {
         error = null; running = a
         scope.launch {
             try {
-                val r = AiClient.run(a, tx, lang, question)
-                results.add(0, AiResult(a, r.text, if (r.truncated) t("Note: the document is very long; only the first part was analysed.", "Not: belge çok uzun; yalnızca ilk kısmı incelendi.") else null))
+                if (hasKey) {
+                    try {
+                        val r = AiClient.run(a, tx, lang, question)
+                        results.add(0, AiResult(a, r.text, if (r.truncated) t("Note: the document is very long; only the first part was analysed.", "Not: belge çok uzun; yalnızca ilk kısmı incelendi.") else null))
+                    } catch (e: AiException) {
+                        // Busy, out of free quota or offline: give the basic on-device result rather than nothing.
+                        if (!e.transient || a !in OfflineAi.supported) throw e
+                        val r = withContext(Dispatchers.Default) { OfflineAi.run(a, tx, lang, question) }
+                        results.add(0, AiResult(a, r, "${e.message} " + t("Showing the basic on-device result instead.", "Bunun yerine cihaz üzerindeki temel sonuç gösteriliyor.")))
+                    }
+                } else {
+                    val r = withContext(Dispatchers.Default) { OfflineAi.run(a, tx, lang, question) }
+                    results.add(0, AiResult(a, r, t("On-device result (basic). Add a free Gemini key in Settings for smarter answers.", "Cihaz üzerinde sonuç (temel). Daha akıllı yanıtlar için Ayarlar'a ücretsiz bir Gemini anahtarı ekleyin.")))
+                }
                 if (a == AiAction.ASK) question = ""
-            } catch (e: AiException) { error = e.message } finally { running = null }
+            } catch (e: AiException) { error = e.message } catch (e: Exception) { error = e.message ?: e.javaClass.simpleName } finally { running = null }
         }
     }
 
     Scaffold(topBar = { SimpleTopBar(t("AI Assistant", "AI Asistan"), { nav.popBackStack() }) }) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (cloud == AiProvider.GEMINI) item {
+                Text(t("Using Google Gemini with your free key. Google may use the text you send to improve its products, so avoid confidential documents.",
+                    "Ücretsiz anahtarınızla Google Gemini kullanılıyor. Google gönderdiğiniz metni ürünlerini geliştirmek için kullanabilir; gizli belgeler için kullanmayın."),
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (!hasKey) item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                     Column(Modifier.padding(16.dp)) {
-                        Text(t("Connect the AI", "AI'yı bağlayın"), fontWeight = FontWeight.SemiBold)
-                        Text(t("AI features use Claude. Add your API key from console.anthropic.com in Settings.",
-                            "AI özellikleri Claude kullanır. console.anthropic.com adresinden aldığınız API anahtarını Ayarlar'a ekleyin."), fontSize = 13.sp)
+                        Text(t("Basic AI on your phone", "Telefonunuzda temel AI"), fontWeight = FontWeight.SemiBold)
+                        Text(t("Summary, key points, mind map, translation, questions and the sensitive-data check work on your phone, without an account. For smarter results and for rewrite, refine, expand and grammar check, add a free Google Gemini key (or a Claude key) in Settings.",
+                            "Özet, ana noktalar, zihin haritası, çeviri, soru sorma ve hassas veri kontrolü hesap gerekmeden telefonunuzda çalışır. Daha akıllı sonuçlar ve yeniden yazma, iyileştirme, genişletme, dilbilgisi kontrolü için Ayarlar'a ücretsiz bir Google Gemini anahtarı (veya Claude anahtarı) ekleyin."), fontSize = 13.sp)
                         TextButton(onClick = { nav.navigate(Routes.SETTINGS) }) { Text(t("Open Settings", "Ayarları aç")) }
                     }
                 }
@@ -137,13 +154,17 @@ fun AiScreen(nav: NavController, path: String) {
                 }
             }
             item {
-                val enabled = text?.isNotBlank() == true && running == null && hasKey
+                val ready = text?.isNotBlank() == true && running == null
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AiAction.entries.filter { it != AiAction.ASK }.forEach { a ->
-                        AssistChip(onClick = { run(a) }, enabled = enabled, label = { Text(a.label) },
+                        AssistChip(onClick = { run(a) }, enabled = ready && (hasKey || a in OfflineAi.supported), label = { Text(a.label) },
                             leadingIcon = { if (running == a) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp) else Icon(icon(a), null, Modifier.size(18.dp)) })
                     }
                 }
+                if (running == AiAction.TRANSLATE && !hasKey) Text(
+                    t("Translating on your phone. The first time for a language, its model (about 30 MB) is downloaded once; this can take a few minutes.",
+                      "Telefonunuzda çevriliyor. Bir dil ilk kez kullanıldığında modeli (yaklaşık 30 MB) bir kez indirilir; bu birkaç dakika sürebilir."),
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(t("Translate to:", "Çeviri dili:"), fontSize = 13.sp)
                     Box {
@@ -155,7 +176,7 @@ fun AiScreen(nav: NavController, path: String) {
                 }
                 OutlinedTextField(question, { question = it }, Modifier.fillMaxWidth(), placeholder = { Text(t("Ask anything about this document", "Bu belge hakkında bir şey sorun")) },
                     trailingIcon = {
-                        IconButton(onClick = { run(AiAction.ASK) }, enabled = enabled && question.isNotBlank()) {
+                        IconButton(onClick = { run(AiAction.ASK) }, enabled = ready && question.isNotBlank()) {
                             if (running == AiAction.ASK) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.AutoMirrored.Filled.Send, null)
                         }
                     })

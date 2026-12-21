@@ -18,6 +18,11 @@ import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
 import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
 import com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotation
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationMarkup
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationPopup
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAppearanceStream
 import com.tom_roush.pdfbox.pdmodel.interactive.form.PDCheckBox
 import com.tom_roush.pdfbox.pdmodel.interactive.form.PDComboBox
 import com.tom_roush.pdfbox.pdmodel.interactive.form.PDField
@@ -342,6 +347,56 @@ object PdfOps {
             if (flatten) runCatching { form.refreshAppearances(); form.flatten() }
             doc.save(out)
         }
+    }
+
+    /**
+     * Writes a display copy of a form PDF with every field's current value baked into the page, because the
+     * platform renderer does not draw form widgets. The original file is not changed.
+     */
+    /**
+     * Android's PdfRenderer draws page content only: no form fields, signature boxes, or highlights and notes
+     * added in other apps. This writes a copy with every visible annotation drawn into its page, for display only.
+     * Returns false, and writes nothing, when the PDF has nothing that needs it.
+     */
+    fun viewCopy(src: File, out: File): Boolean = load(src).use { doc ->
+        if (doc.isEncrypted) doc.isAllSecurityToBeRemoved = true
+        val form = doc.documentCatalog.acroForm
+        if (form != null && form.fields.isNotEmpty()) runCatching { form.refreshAppearances() }
+        var drew = false
+        for (page in doc.pages) {
+            val annots = runCatching { page.annotations }.getOrNull() ?: emptyList()
+            val keep = ArrayList<PDAnnotation>()
+            val draw = ArrayList<Pair<PDAnnotation, PDAppearanceStream>>()
+            for (a in annots) {
+                val shown = a !is PDAnnotationLink && a !is PDAnnotationPopup && !a.isHidden && !a.isNoView && a.rectangle != null
+                var ap = if (shown) runCatching { a.normalAppearanceStream }.getOrNull() else null
+                // Some apps save highlights, ink and shapes without an appearance: let PdfBox build one.
+                if (shown && ap == null && a is PDAnnotationMarkup) ap = runCatching { a.constructAppearances(doc); a.normalAppearanceStream }.getOrNull()
+                if (ap?.bBox != null) draw += a to ap else keep += a
+            }
+            if (draw.isNotEmpty()) {
+                PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
+                    for ((a, ap) in draw) {
+                        // PDF 32000-1 §12.5.5: map the appearance's transformed BBox onto the annotation's Rect.
+                        val r = a.rectangle; val b = ap.bBox; val m = ap.matrix
+                        val pts = listOf(m.transformPoint(b.lowerLeftX, b.lowerLeftY), m.transformPoint(b.upperRightX, b.lowerLeftY),
+                            m.transformPoint(b.upperRightX, b.upperRightY), m.transformPoint(b.lowerLeftX, b.upperRightY))
+                        val x0 = pts.minOf { it.x }; val x1 = pts.maxOf { it.x }; val y0 = pts.minOf { it.y }; val y1 = pts.maxOf { it.y }
+                        if (x1 - x0 > 0.01f && y1 - y0 > 0.01f) {
+                            val sx = r.width / (x1 - x0); val sy = r.height / (y1 - y0)
+                            cs.saveGraphicsState()
+                            cs.transform(Matrix(sx, 0f, 0f, sy, r.lowerLeftX - x0 * sx, r.lowerLeftY - y0 * sy))
+                            cs.drawForm(ap)
+                            cs.restoreGraphicsState()
+                        }
+                    }
+                }
+                page.annotations = keep
+                drew = true
+            }
+        }
+        if (drew) { doc.documentCatalog.acroForm = null; doc.save(out) }
+        drew
     }
 
     // ---------- stamping overlays (editor, signatures) ----------

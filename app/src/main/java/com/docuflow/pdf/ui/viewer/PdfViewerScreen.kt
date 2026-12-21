@@ -125,8 +125,15 @@ fun PdfViewerScreen(nav: NavController, path: String, startPage: Int) {
             renderer = withContext(Dispatchers.IO) { PageRenderer.open(target) }
             OpenDoc.path = path; OpenDoc.password = pw; OpenDoc.renderFile = target
             needPassword = false
-            // The platform renderer does not draw form fields, so point the user to the form filler.
             hasForm = withContext(Dispatchers.IO) { runCatching { PdfOps.formFields(target).isNotEmpty() }.getOrDefault(false) }
+            // The platform renderer draws page content only: show a copy with form fields, signature boxes
+            // and annotations from other apps drawn in.
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val view = FileUtils.tempFile(ctx, "view_${file.name}")
+                    if (PdfOps.viewCopy(target, view)) PageRenderer.open(view) else null
+                }.getOrNull()
+            }?.let { old -> renderer?.close(); renderer = old }
         } catch (e: PasswordRequiredException) {
             needPassword = true
         } catch (e: com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException) {
@@ -231,6 +238,7 @@ fun PdfViewerScreen(nav: NavController, path: String, startPage: Int) {
                                 item(Icons.Default.Edit, t("Edit & annotate", "Düzenle & not al")) { nav.navigate(Routes.editor(path, "annotate", current)) }
                                 item(Icons.Default.Draw, t("Sign", "İmzala")) { nav.navigate(Routes.editor(path, "sign", current)) }
                                 item(Icons.Default.EditNote, t("Fill form", "Form doldur")) { nav.navigate(Routes.form(path)) }
+                                item(Icons.Default.VerifiedUser, t("Digital signature", "Dijital imza")) { nav.navigate(Routes.dsign(path)) }
                                 item(Icons.Default.AutoAwesome, t("AI assistant", "AI asistan")) { nav.navigate(Routes.ai(path)) }
                                 item(Icons.Default.Share, t("Share", "Paylaş")) { FileUtils.share(ctx, listOf(file)) }
                                 item(Icons.Default.Print, t("Print", "Yazdır")) { FileUtils.print(ctx, OpenDoc.renderFile ?: file) }

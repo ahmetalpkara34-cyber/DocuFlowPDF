@@ -48,10 +48,11 @@ fun DocViewerScreen(nav: NavController, path: String) {
         runCatching { withContext(Dispatchers.IO) { OfficeParser.parse(file) } }
             .onSuccess { doc = it }
             .onFailure {
-                error = if (it is UnsupportedOperationException)
-                    t("Old binary formats (.doc, .xls, .ppt) can't be shown here. Open with another app, or save it as .docx/.xlsx/.pptx.",
-                      "Eski ikili biçimler (.doc, .xls, .ppt) burada gösterilemez. Başka uygulamayla açın veya .docx/.xlsx/.pptx olarak kaydedin.")
-                else it.message ?: "Error"
+                error = if (it is UnsupportedOperationException && it.message?.contains("Password", true) == true)
+                    t("This document is password-protected. Open it in the app that created it and remove the password.",
+                      "Bu belge şifreli. Oluşturulduğu uygulamada açıp şifreyi kaldırın.")
+                else t("The file looks damaged or uses an unsupported format.", "Dosya bozuk görünüyor veya desteklenmeyen bir biçimde.") +
+                    (it.message?.let { m -> "\n($m)" } ?: "")
             }
     }
 
@@ -95,15 +96,18 @@ fun DocViewerScreen(nav: NavController, path: String) {
                 }
                 d == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 else -> {
-                    val html = remember(d, dark) { DocRenderer.toHtml(d, dark) }
-                    AndroidView(factory = { c ->
+                    // Slides are drawn to images, so build the page off the main thread.
+                    val html by produceState<String?>(null, d, dark) { value = withContext(Dispatchers.Default) { DocRenderer.toHtml(d, dark) } }
+                    val page = html
+                    if (page == null) CircularProgressIndicator(Modifier.align(Alignment.Center))
+                    else AndroidView(factory = { c ->
                         WebView(c).apply {
                             settings.builtInZoomControls = true; settings.displayZoomControls = false
                             settings.useWideViewPort = true; settings.loadWithOverviewMode = true
                             settings.allowFileAccess = false; settings.javaScriptEnabled = false
                             settings.cacheMode = WebSettings.LOAD_NO_CACHE
                         }
-                    }, update = { it.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null) }, modifier = Modifier.fillMaxSize())
+                    }, update = { it.loadDataWithBaseURL(null, page, "text/html", "UTF-8", null) }, modifier = Modifier.fillMaxSize())
                 }
             }
         }

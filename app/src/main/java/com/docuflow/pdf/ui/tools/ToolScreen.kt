@@ -32,6 +32,7 @@ import com.docuflow.pdf.office.DocRenderer
 import com.docuflow.pdf.office.DocxWriter
 import com.docuflow.pdf.office.OfficeParser
 import com.docuflow.pdf.pdf.*
+import com.docuflow.pdf.office.PdfToWord
 import com.docuflow.pdf.t
 import com.docuflow.pdf.ui.*
 import com.docuflow.pdf.ui.home.aiTools
@@ -50,10 +51,11 @@ private val specs = mapOf(
     "img2pdf" to ToolSpec(setOf(DocType.IMAGE), true, "Pick images; each becomes a page." to "Resimleri seçin; her biri bir sayfa olur."),
     "pdf2img" to ToolSpec(setOf(DocType.PDF), false, "Export pages as JPG or PNG images." to "Sayfaları JPG veya PNG olarak dışa aktarın."),
     "word2pdf" to ToolSpec(setOf(DocType.WORD), false, "Convert a Word (.docx) document to PDF." to "Word (.docx) belgesini PDF'e dönüştürün."),
-    "pdf2word" to ToolSpec(setOf(DocType.PDF), false, "Extract the text of a PDF into an editable Word (.docx) file." to "PDF metnini düzenlenebilir Word (.docx) dosyasına aktarın."),
+    "pdf2word" to ToolSpec(setOf(DocType.PDF), false, "Convert a PDF into an editable Word (.docx) file. Headings, formatting, images and page breaks are kept; scanned pages are read with OCR." to "PDF'i düzenlenebilir Word (.docx) dosyasına dönüştürün. Başlıklar, biçimlendirme, resimler ve sayfa sonları korunur; taranmış sayfalar OCR ile okunur."),
     "excel2pdf" to ToolSpec(setOf(DocType.EXCEL), false, "Convert spreadsheets (.xlsx, .csv) to PDF." to "Tabloları (.xlsx, .csv) PDF'e dönüştürün."),
     "ppt2pdf" to ToolSpec(setOf(DocType.PPT), false, "Convert presentations (.pptx) to PDF." to "Sunumları (.pptx) PDF'e dönüştürün."),
     "txt2pdf" to ToolSpec(setOf(DocType.TXT), false, "Convert a text file to PDF, or type text below." to "Metin dosyasını PDF'e dönüştürün veya aşağıya yazın."),
+    "ocr" to ToolSpec(setOf(DocType.PDF, DocType.IMAGE), true, "Recognize text in scanned PDFs or photos. The result is a PDF you can search, select and copy. Works offline." to "Taranmış PDF'lerdeki veya fotoğraflardaki metni tanıyın. Sonuç; arama yapılabilen, seçilip kopyalanabilen bir PDF olur. İnternetsiz çalışır."),
     "merge" to ToolSpec(setOf(DocType.PDF), true, "Combine several PDFs into one, in the order selected." to "Birden fazla PDF'i seçim sırasına göre tek dosyada birleştirin."),
     "split" to ToolSpec(setOf(DocType.PDF), false, "Split a PDF into several files." to "Bir PDF'i birden fazla dosyaya bölün."),
     "compress" to ToolSpec(setOf(DocType.PDF), false, "Reduce the file size of a PDF." to "PDF dosya boyutunu küçültün."),
@@ -63,6 +65,7 @@ private val specs = mapOf(
     "create" to ToolSpec(emptySet(), false, "Create a new PDF with blank, lined, grid or dotted pages." to "Boş, çizgili, kareli veya noktalı sayfalarla yeni PDF oluşturun."),
     "edit" to ToolSpec(setOf(DocType.PDF), false, "" to ""),
     "sign" to ToolSpec(setOf(DocType.PDF), false, "" to ""),
+    "dsign" to ToolSpec(setOf(DocType.PDF), false, "" to ""),
     "form" to ToolSpec(setOf(DocType.PDF), false, "" to ""),
     "organize" to ToolSpec(setOf(DocType.PDF), false, "" to ""),
     "ai" to ToolSpec(setOf(DocType.PDF, DocType.WORD, DocType.TXT, DocType.PPT, DocType.EXCEL), false, "" to ""),
@@ -89,6 +92,7 @@ fun ToolScreen(nav: NavController, id: String, initialPath: String) {
     val redirect: ((File) -> String)? = when (id) {
         "edit" -> { f -> Routes.editor(f.absolutePath) }
         "sign" -> { f -> Routes.editor(f.absolutePath, "sign") }
+        "dsign" -> { f -> Routes.dsign(f.absolutePath) }
         "form" -> { f -> Routes.form(f.absolutePath) }
         "organize" -> { f -> Routes.organize(f.absolutePath) }
         "ai", "ai_translate" -> { f -> Routes.ai(f.absolutePath) + if (id == "ai_translate") "" else "" }
@@ -146,9 +150,22 @@ fun ToolScreen(nav: NavController, id: String, initialPath: String) {
                         listOf(FileRepository.newOutput(ctx, outName.ifBlank { f?.nameWithoutExtension ?: "Text_${FileRepository.stamp()}" }, "pdf").also { DocRenderer.toPdf(doc, it) })
                     }
                     "pdf2word" -> {
-                        val pages = PdfOps.extractTextPages(f!!)
-                        if (pages.all { it.isBlank() }) error(t("This PDF has no text layer (it may be a scan).", "Bu PDF'te metin katmanı yok (taranmış olabilir)."))
-                        listOf(FileRepository.newOutput(ctx, baseName(), "docx").also { DocxWriter.writePages(pages, it) })
+                        val o = FileRepository.newOutput(ctx, baseName(), "docx")
+                        if (!PdfToWord.convert(f!!, o)) {
+                            // Scanned PDF: recognise the text first.
+                            val pages = Ocr.pdfText(f) { i, n -> busy = t("Recognizing text… page $i of $n", "Metin tanınıyor… sayfa $i / $n") }
+                            if (pages.all { it.isBlank() }) { o.delete(); error(t("No readable text was found in this PDF.", "Bu PDF'te okunabilir metin bulunamadı.")) }
+                            DocxWriter.writePages(pages, o)
+                        }
+                        listOf(o)
+                    }
+                    "ocr" -> {
+                        val pdf = if (DocType.of(f!!.name) == DocType.PDF) f else File(ctx.cacheDir, "ocr_in.pdf").also { PdfOps.imagesToPdf(inputs.filter { DocType.of(it.name) == DocType.IMAGE }, PageSizeOpt.FIT, false, it) }
+                        val o = FileRepository.newOutput(ctx, baseName() + "_ocr", "pdf")
+                        val n = Ocr.makeSearchable(pdf, o) { i, total -> busy = t("Recognizing text… page $i of $total", "Metin tanınıyor… sayfa $i / $total") }
+                        if (pdf != f) pdf.delete()
+                        if (n == 0) { o.delete(); error(t("No new text found: the PDF already has selectable text, or the pages have no readable text.", "Yeni metin bulunamadı: PDF'te zaten seçilebilir metin var ya da sayfalarda okunabilir yazı yok.")) }
+                        listOf(o)
                     }
                     "merge" -> listOf(FileRepository.newOutput(ctx, outName.ifBlank { "Merged_${FileRepository.stamp()}" }, "pdf").also { PdfOps.merge(inputs, it) })
                     "split" -> {
@@ -392,7 +409,7 @@ fun SwitchRow(label: String, value: Boolean, onChange: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun PwField(v: String, label: String, onChange: (String) -> Unit) {
+fun PwField(v: String, label: String, onChange: (String) -> Unit) {
     var show by remember { mutableStateOf(false) }
     OutlinedTextField(v, onChange, label = { Text(label) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         visualTransformation = if (show) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),

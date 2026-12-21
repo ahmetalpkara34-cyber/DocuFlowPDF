@@ -17,6 +17,7 @@ object Routes {
     const val SETTINGS = "settings"
     const val ORGANIZE = "organize?path={path}"
     const val FORM = "form?path={path}"
+    const val DSIGN = "dsign?path={path}"
 
     fun viewer(p: String, page: Int = -1) = "viewer?path=${Uri.encode(p)}&page=$page"
     fun doc(p: String) = "doc?path=${Uri.encode(p)}"
@@ -25,6 +26,7 @@ object Routes {
     fun ai(p: String) = "ai?path=${Uri.encode(p)}"
     fun organize(p: String) = "organize?path=${Uri.encode(p)}"
     fun form(p: String) = "form?path=${Uri.encode(p)}"
+    fun dsign(p: String = "") = "dsign?path=${Uri.encode(p)}"
 }
 
 /** Opens any supported file in the right in-app viewer. */

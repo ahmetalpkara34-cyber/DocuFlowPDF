@@ -41,6 +41,8 @@ import com.docuflow.pdf.pdf.ImageUtils
 import com.docuflow.pdf.pdf.PageSizeOpt
 import com.docuflow.pdf.pdf.PdfOps
 import com.docuflow.pdf.pdf.ScanFilter
+import com.docuflow.pdf.pdf.DocDetect
+import com.docuflow.pdf.pdf.Ocr
 import com.docuflow.pdf.t
 import com.docuflow.pdf.ui.*
 import com.docuflow.pdf.util.FileUtils
@@ -52,7 +54,7 @@ import java.io.FileOutputStream
 
 private data class ScanPage(
     val file: File, val preview: Bitmap, val filter: ScanFilter = ScanFilter.ENHANCED, val rotation: Int = 0,
-    val crop: FloatArray = floatArrayOf(0f, 0f, 1f, 1f), val key: Long = System.nanoTime()
+    val crop: FloatArray = DocDetect.FULL, val auto: FloatArray? = null, val key: Long = System.nanoTime()
 )
 
 private fun loadPreview(f: File): Bitmap? {
@@ -74,10 +76,13 @@ fun ScanScreen(nav: NavController) {
     var cropping by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf<String?>(null) }
     var nameDialog by remember { mutableStateOf(false) }
+    var ocr by remember { mutableStateOf(true) }
 
     fun add(f: File) = scope.launch {
         val p = withContext(Dispatchers.IO) { loadPreview(f) } ?: return@launch
-        pages.add(ScanPage(f, p)); current = pages.lastIndex
+        val q = withContext(Dispatchers.Default) { runCatching { DocDetect.detect(p) }.getOrNull() }
+        pages.add(ScanPage(f, p, crop = q ?: DocDetect.FULL, auto = q)); current = pages.lastIndex
+        if (q != null) FileUtils.toast(ctx, t("Page edges found. Tap Crop to adjust.", "Sayfa kenarları bulundu. Ayarlamak için Kırp'a dokunun."))
     }
 
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
@@ -105,13 +110,18 @@ fun ScanScreen(nav: NavController) {
                     })
                     b = ImageUtils.applyExifRotation(p.file, b)
                     b = ImageUtils.rotate(b, p.rotation)
-                    b = ImageUtils.crop(b, p.crop[0], p.crop[1], p.crop[2], p.crop[3])
+                    b = DocDetect.warp(b, p.crop)
                     b = ImageUtils.filter(b, p.filter)
                     File(ctx.cacheDir, "scan/out_$i.jpg").also { f -> FileOutputStream(f).use { b.compress(Bitmap.CompressFormat.JPEG, 88, it) } }
                 }
                 val out = FileRepository.newOutput(ctx, name, "pdf")
                 PdfOps.imagesToPdf(processed, PageSizeOpt.A4, false, out)
                 processed.forEach { it.delete() }
+                if (ocr) runCatching {
+                    val tmp = File(ctx.cacheDir, "scan/ocr.pdf")
+                    Ocr.makeSearchable(out, tmp) { i, n -> busy = t("Recognizing text… page $i of $n", "Metin tanınıyor… sayfa $i / $n") }
+                    tmp.copyTo(out, overwrite = true); tmp.delete()
+                }
                 out
             }
         }
@@ -136,7 +146,7 @@ fun ScanScreen(nav: NavController) {
                 Box(Modifier.weight(1f).fillMaxWidth().background(Color(0xFF2A2A2E)).padding(12.dp), contentAlignment = Alignment.Center) {
                     if (cropping) CropView(shown, p.crop) { c -> pages[current] = p.copy(crop = c) }
                     else {
-                        val cropped = remember(shown, p.crop.toList()) { ImageUtils.crop(shown, p.crop[0], p.crop[1], p.crop[2], p.crop[3]) }
+                        val cropped = remember(shown, p.crop.toList()) { DocDetect.warp(shown, p.crop) }
                         Image(cropped.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                     }
                 }
@@ -149,14 +159,23 @@ fun ScanScreen(nav: NavController) {
                         })
                     }
                 }
+                if (cropping) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    if (p.auto != null) TextButton(onClick = { pages[current] = p.copy(crop = p.auto) }) { Icon(Icons.Default.AutoFixHigh, null); Text(t("Auto edges", "Otomatik kenar")) }
+                    TextButton(onClick = { pages[current] = p.copy(crop = DocDetect.FULL) }) { Icon(Icons.Default.Fullscreen, null); Text(t("Full image", "Tüm resim")) }
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    TextButton(onClick = { pages[current] = p.copy(rotation = (p.rotation + 90) % 360, crop = floatArrayOf(0f, 0f, 1f, 1f)) }) {
+                    TextButton(onClick = { pages[current] = p.copy(rotation = (p.rotation + 90) % 360, crop = DocDetect.rotateCw(p.crop), auto = p.auto?.let { DocDetect.rotateCw(it) }) }) {
                         Icon(Icons.AutoMirrored.Filled.RotateRight, null); Text(t("Rotate", "Döndür"))
                     }
                     TextButton(onClick = { cropping = !cropping }) { Icon(Icons.Default.Crop, null); Text(if (cropping) t("Done", "Bitti") else t("Crop", "Kırp")) }
                     TextButton(onClick = { pages.removeAt(current); current = (current - 1).coerceAtLeast(0); cropping = false }) {
                         Icon(Icons.Default.Delete, null); Text(t("Delete", "Sil"))
                     }
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.TextFields, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp))
+                    Text(t("Recognize text (OCR) so the PDF is searchable", "Metni tanı (OCR), PDF'te arama yapılabilsin"), Modifier.weight(1f), fontSize = 13.sp)
+                    Switch(ocr, { ocr = it })
                 }
                 LazyRow(contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     itemsIndexed(pages, key = { _, it -> it.key }) { i, pg ->
@@ -180,7 +199,7 @@ fun ScanScreen(nav: NavController) {
     busy?.let { BusyDialog(it) }
 }
 
-/** Simple crop: drag any corner of the rectangle. */
+/** Free-form crop: drag any of the four corners onto the page's corners; the page is straightened when saved. */
 @Composable
 private fun CropView(bmp: Bitmap, crop: FloatArray, onChange: (FloatArray) -> Unit) {
     val density = LocalDensity.current
@@ -195,27 +214,29 @@ private fun CropView(bmp: Bitmap, crop: FloatArray, onChange: (FloatArray) -> Un
                 var corner = -1
                 detectDragGestures(
                     onDragStart = { o ->
-                        val pts = listOf(Offset(c[0], c[1]), Offset(c[2], c[1]), Offset(c[2], c[3]), Offset(c[0], c[3]))
                         val rel = Offset(o.x / size.width, o.y / size.height)
-                        corner = pts.indices.minByOrNull { (pts[it] - rel).getDistance() } ?: -1
+                        corner = (0 until 4).minByOrNull { (Offset(c[it * 2], c[it * 2 + 1]) - rel).getDistance() } ?: -1
                     },
                     onDrag = { ch, _ ->
-                        val x = (ch.position.x / size.width).coerceIn(0f, 1f); val y = (ch.position.y / size.height).coerceIn(0f, 1f)
-                        val n = c.copyOf()
-                        when (corner) { 0 -> { n[0] = x; n[1] = y }; 1 -> { n[2] = x; n[1] = y }; 2 -> { n[2] = x; n[3] = y }; 3 -> { n[0] = x; n[3] = y } }
-                        if (n[2] - n[0] > 0.08f && n[3] - n[1] > 0.08f) onChange(n)
+                        if (corner >= 0) {
+                            val n = c.copyOf()
+                            n[corner * 2] = (ch.position.x / size.width).coerceIn(0f, 1f)
+                            n[corner * 2 + 1] = (ch.position.y / size.height).coerceIn(0f, 1f)
+                            if (DocDetect.convex(n)) onChange(n)
+                        }
                         ch.consume()
                     }
                 )
             }) {
-                val l = c[0] * size.width; val tp = c[1] * size.height; val r = c[2] * size.width; val b = c[3] * size.height
-                val shade = Color.Black.copy(alpha = .5f)
-                drawRect(shade, Offset.Zero, Size(size.width, tp))
-                drawRect(shade, Offset(0f, b), Size(size.width, size.height - b))
-                drawRect(shade, Offset(0f, tp), Size(l, b - tp))
-                drawRect(shade, Offset(r, tp), Size(size.width - r, b - tp))
-                drawRect(Color(0xFF4FC3F7), Offset(l, tp), Size(r - l, b - tp), style = Stroke(2.dp.toPx()))
-                listOf(Offset(l, tp), Offset(r, tp), Offset(r, b), Offset(l, b)).forEach { drawCircle(Color(0xFF4FC3F7), 10.dp.toPx(), it) }
+                val pts = (0 until 4).map { Offset(c[it * 2] * size.width, c[it * 2 + 1] * size.height) }
+                val outline = androidx.compose.ui.graphics.Path().apply { moveTo(pts[0].x, pts[0].y); pts.drop(1).forEach { lineTo(it.x, it.y) }; close() }
+                val shade = androidx.compose.ui.graphics.Path().apply {
+                    fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+                    addRect(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height)); addPath(outline)
+                }
+                drawPath(shade, Color.Black.copy(alpha = .5f))
+                drawPath(outline, Color(0xFF4FC3F7), style = Stroke(2.dp.toPx()))
+                pts.forEach { drawCircle(Color(0xFF4FC3F7), 11.dp.toPx(), it); drawCircle(Color.White, 4.dp.toPx(), it) }
             }
         }
     }

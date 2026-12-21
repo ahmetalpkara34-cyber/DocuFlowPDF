@@ -30,9 +30,16 @@ enum class AiAction(val en: String, val tr: String) {
     val label: String get() = t(en, tr)
 }
 
-class AiException(msg: String) : Exception(msg)
+/** A message for the user. [transient]: the service was busy or unreachable, so trying again later (or on the phone) may work. */
+class AiException(msg: String, val transient: Boolean = false) : Exception(msg)
 
-/** Calls Claude through the official Anthropic Java SDK with the API key the user saved in Settings. */
+/** Where the AI features run: on the phone (basic), Google Gemini (free key) or Claude (paid key). */
+enum class AiProvider { OFFLINE, GEMINI, CLAUDE }
+
+/**
+ * Runs AI actions on the online service chosen in Settings: Claude through the official Anthropic Java SDK,
+ * or Google Gemini through [GeminiClient], with the user's own key.
+ */
 object AiClient {
     private const val MODEL = "claude-opus-5-5"
     /** Very large documents are cut to this many characters; the UI tells the user when that happens. */
@@ -40,6 +47,8 @@ object AiClient {
 
     private var cachedKey: String? = null
     private var client: AnthropicClient? = null
+
+    private const val SYSTEM = "You are a helpful document assistant inside a PDF reader app. Format answers as plain text with simple '-' bullets; do not use Markdown headings or tables."
 
     private fun client(): AnthropicClient {
         val key = Prefs.apiKey
@@ -73,13 +82,22 @@ object AiClient {
     suspend fun run(action: AiAction, documentText: String, language: String = "English", question: String = ""): Result =
         withContext(Dispatchers.IO) {
             if (documentText.isBlank()) throw AiException(t("This document has no readable text.", "Bu belgede okunabilir metin yok."))
-            val truncated = documentText.length > MAX_CHARS
-            val text = if (truncated) documentText.take(MAX_CHARS) else documentText
+            val provider = Prefs.cloudAi
+                ?: throw AiException(t("Add a Gemini or Claude API key in Settings first.", "Önce Ayarlar'dan bir Gemini veya Claude API anahtarı ekleyin."))
+            val max = if (provider == AiProvider.GEMINI) GeminiClient.MAX_CHARS else MAX_CHARS
+            val truncated = documentText.length > max
+            val text = if (truncated) documentText.take(max) else documentText
+            val prompt = "${instruction(action, language, question)}\n\n<document>\n$text\n</document>"
+            val out = if (provider == AiProvider.GEMINI) GeminiClient.generate(Prefs.geminiKey, SYSTEM, prompt) else claude(prompt)
+            Result(out, truncated)
+        }
+
+    private fun claude(prompt: String): String {
             val params = MessageCreateParams.builder()
                 .model(MODEL)
                 .maxTokens(16000L)
-                .system("You are a helpful document assistant inside a PDF reader app. Format answers as plain text with simple '-' bullets; do not use Markdown headings or tables.")
-                .addUserMessage("${instruction(action, language, question)}\n\n<document>\n$text\n</document>")
+                .system(SYSTEM)
+                .addUserMessage(prompt)
                 .fallbacksDefault()
                 .addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01)
                 .build()
@@ -88,17 +106,16 @@ object AiClient {
             } catch (e: UnauthorizedException) {
                 throw AiException(t("The API key is not valid.", "API anahtarı geçerli değil."))
             } catch (e: RateLimitException) {
-                throw AiException(t("Too many requests. Try again in a minute.", "Çok fazla istek. Bir dakika sonra tekrar deneyin."))
+                throw AiException(t("Too many requests. Try again in a minute.", "Çok fazla istek. Bir dakika sonra tekrar deneyin."), transient = true)
             } catch (e: AnthropicServiceException) {
-                throw AiException(t("AI service error: ", "AI servis hatası: ") + (e.message ?: e.statusCode()))
+                throw AiException(t("AI service error: ", "AI servis hatası: ") + (e.message ?: e.statusCode()), transient = e.statusCode() >= 500)
             } catch (e: AiException) {
                 throw e
             } catch (e: Exception) {
-                throw AiException(t("Connection failed: ", "Bağlantı başarısız: ") + (e.message ?: e.javaClass.simpleName))
+                throw AiException(t("Connection failed: ", "Bağlantı başarısız: ") + (e.message ?: e.javaClass.simpleName), transient = true)
             }
             if (msg.stopReason().orElse(null) == BetaStopReason.REFUSAL)
                 throw AiException(t("The AI declined this request.", "AI bu isteği yanıtlamayı reddetti."))
-            val out = msg.content().mapNotNull { b -> b.text().map { it.text() }.orElse(null) }.joinToString("\n").trim()
-            Result(out, truncated)
-        }
+            return msg.content().mapNotNull { b -> b.text().map { it.text() }.orElse(null) }.joinToString("\n").trim()
+    }
 }

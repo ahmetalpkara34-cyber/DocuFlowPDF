@@ -22,6 +22,7 @@ import com.docuflow.pdf.ui.office.DocViewerScreen
 import com.docuflow.pdf.ui.openFile
 import com.docuflow.pdf.ui.scan.ScanScreen
 import com.docuflow.pdf.ui.theme.DocuFlowTheme
+import com.docuflow.pdf.ui.tools.DigitalSignScreen
 import com.docuflow.pdf.ui.tools.FormFillScreen
 import com.docuflow.pdf.ui.tools.OrganizeScreen
 import com.docuflow.pdf.ui.tools.ToolScreen
@@ -58,6 +59,7 @@ class MainActivity : ComponentActivity() {
                     composable(Routes.SETTINGS) { SettingsScreen(nav) }
                     composable(Routes.ORGANIZE, listOf(pathArg)) { OrganizeScreen(nav, path(it)) }
                     composable(Routes.FORM, listOf(pathArg)) { FormFillScreen(nav, path(it)) }
+                    composable(Routes.DSIGN, listOf(pathArg)) { DigitalSignScreen(nav, path(it)) }
                 }
 
                 val p = pending.value

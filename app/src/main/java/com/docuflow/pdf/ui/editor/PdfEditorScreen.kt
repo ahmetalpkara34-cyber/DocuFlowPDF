@@ -53,6 +53,9 @@ import com.docuflow.pdf.pdf.PageRenderer
 import com.docuflow.pdf.pdf.PasswordRequiredException
 import com.docuflow.pdf.pdf.PdfOps
 import com.docuflow.pdf.pdf.RegionText
+import com.docuflow.pdf.pdf.PdfTextEdit
+import com.docuflow.pdf.pdf.TextEdit
+import com.docuflow.pdf.pdf.TextStyle
 import com.docuflow.pdf.t
 import com.docuflow.pdf.ui.BusyDialog
 import com.docuflow.pdf.ui.PasswordDialog
@@ -161,11 +164,24 @@ fun PdfEditorScreen(nav: NavController, path: String, mode: String, startPage: I
         val result = withContext(Dispatchers.IO) {
             runCatching {
                 val rr = renderer!!
+                // Real text edits first, then everything else is stamped on top.
+                val edits = pages.flatMap { (i, list) -> list.filterIsInstance<Ann.TextEdit>().map { e -> e to TextEdit(i, floatArrayOf(e.l, e.t, e.r, e.b), e.text) } }
+                var src = file; var srcPw = password
+                val failed = if (edits.isEmpty()) emptyList() else {
+                    val tmp = FileUtils.tempFile(ctx, "textedit_${file.name}")
+                    PdfTextEdit.apply(file, tmp, edits.map { it.second }, password).also { src = tmp; srcPw = null }
+                }
                 val overlays = pages.filterValues { it.isNotEmpty() }.mapValues { (i, list) ->
-                    val (w, h) = rr.pageSize(i); renderOverlay(list, w, h)
+                    val (w, h) = rr.pageSize(i)
+                    renderOverlay(list.flatMap { a ->
+                        if (a !is Ann.TextEdit) listOf(a)
+                        else if (failed.any { f -> f.page == i && f.rect.contentEquals(floatArrayOf(a.l, a.t, a.r, a.b)) }) listOf(a) // couldn't edit: cover instead
+                        else emptyList()
+                    }, w, h)
                 }
                 val out = if (overwrite) FileUtils.tempFile(ctx, "save_${file.name}") else FileRepository.newOutput(ctx, file.nameWithoutExtension + "_edited", "pdf")
-                PdfOps.stampOverlays(file, overlays, out, password)
+                PdfOps.stampOverlays(src, overlays, out, srcPw)
+                if (src != file) src.delete()
                 if (overwrite) { out.copyTo(file, overwrite = true); out.delete(); file } else out
             }
         }
@@ -289,9 +305,11 @@ fun PdfEditorScreen(nav: NavController, path: String, mode: String, startPage: I
 
     editRegion?.let { rc ->
         var existing by remember(rc) { mutableStateOf<String?>(null) }
+        var style by remember(rc) { mutableStateOf<TextStyle?>(null) }
         LaunchedEffect(rc) {
-            existing = withContext(Dispatchers.IO) {
-                runCatching { RegionText.read(file, page, rc[0], rc[1], rc[2], rc[3], password) }.getOrDefault("")
+            withContext(Dispatchers.IO) {
+                style = runCatching { PdfTextEdit.inspect(file, page, rc, password) }.getOrNull()
+                existing = runCatching { RegionText.read(file, page, rc[0], rc[1], rc[2], rc[3], password) }.getOrDefault("")
             }
         }
         if (existing == null) BusyDialog(t("Reading text…", "Metin okunuyor…"))
@@ -300,7 +318,15 @@ fun PdfEditorScreen(nav: NavController, path: String, mode: String, startPage: I
             val lines = txt.split('\n').size.coerceAtLeast(1)
             val heightRel = (rc[3] - rc[1]) / lines
             val size = (heightRel / pageAspect * 0.78f).coerceIn(0.01f, 0.12f)
-            commit(anns + Ann.Box(rc[0], rc[1], rc[2], rc[3], Color.White) + Ann.TextBox(Offset(rc[0], rc[1]), txt, Color(0xFF111111), size))
+            val st = style
+            val pageW = renderer?.pageSize(page)?.first
+            if (st != null && pageW != null) {
+                // Real edit in the original's size, colour and weight.
+                commit(anns + Ann.TextEdit(rc[0], rc[1], rc[2], rc[3], txt, Color(0xFF000000.toInt() or st.color), (st.sizePt / pageW).coerceIn(0.005f, 0.2f), st.bold, st.italic))
+            } else {
+                // No text layer here (e.g. a scan): cover it and write on top.
+                commit(anns + Ann.Box(rc[0], rc[1], rc[2], rc[3], Color.White) + Ann.TextBox(Offset(rc[0], rc[1]), txt, Color(0xFF111111), size))
+            }
         }
     }
 

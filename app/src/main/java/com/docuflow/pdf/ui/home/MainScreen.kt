@@ -324,10 +324,12 @@ val convertTools = listOf(
     ToolDef("excel2pdf", Icons.Default.TableChart, "Excel to PDF", "Excel'den PDF", Color(0xFF1E8E4E)),
     ToolDef("ppt2pdf", Icons.Default.Slideshow, "PPT to PDF", "PPT'den PDF", Color(0xFFE26A1B)),
     ToolDef("txt2pdf", Icons.Default.Notes, "Text to PDF", "Metinden PDF", Color(0xFF6B7280)),
+    ToolDef("ocr", Icons.Default.TextFields, "OCR: scan to text", "OCR: metin tanıma", Color(0xFF00695C)),
 )
 val editTools = listOf(
     ToolDef("edit", Icons.Default.Edit, "Edit & annotate", "Düzenle & not al", Color(0xFFE5383B)),
     ToolDef("sign", Icons.Default.Draw, "Sign PDF", "PDF imzala", Color(0xFF3A6EA5)),
+    ToolDef("dsign", Icons.Default.VerifiedUser, "Digital signature", "Dijital imza", Color(0xFF1B5E20)),
     ToolDef("form", Icons.Default.EditNote, "Fill form", "Form doldur", Color(0xFF00897B)),
     ToolDef("organize", Icons.Default.ViewModule, "Organize pages", "Sayfaları düzenle", Color(0xFF6D4C41)),
     ToolDef("insert", Icons.Default.PostAdd, "Insert pages", "Sayfa ekle", Color(0xFF5E35B1)),

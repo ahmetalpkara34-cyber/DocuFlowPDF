@@ -1,1 +1,13 @@
-
+# Libraries that use reflection (JSON mapping, crypto providers, font/CMap resources) are kept whole.
+-keepattributes Signature,*Annotation*,InnerClasses,EnclosingMethod,Exceptions
+-keep class com.anthropic.** { *; }
+-keep class com.fasterxml.jackson.** { *; }
+-keep class kotlin.Metadata { *; }
+-keep class kotlin.reflect.** { *; }
+-keep class okhttp3.** { *; }
+-keep class okio.** { *; }
+-keep class com.tom_roush.** { *; }
+-keep class org.bouncycastle.** { *; }
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.** { *; }
+-dontwarn **

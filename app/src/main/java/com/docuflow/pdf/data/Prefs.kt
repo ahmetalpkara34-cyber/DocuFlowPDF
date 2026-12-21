@@ -29,9 +29,27 @@ object Prefs {
     // ---- settings ----
     fun setTheme(m: ThemeMode) { themeMode.value = m; sp.edit().putString("theme", m.name).apply() }
 
+    /** The Claude (Anthropic) API key. */
     var apiKey: String
         get() = sp.getString("api_key", "") ?: ""
         set(v) = sp.edit().putString("api_key", v.trim()).apply()
+
+    var geminiKey: String
+        get() = sp.getString("gemini_key", "") ?: ""
+        set(v) = sp.edit().putString("gemini_key", v.trim()).apply()
+
+    var aiProvider: com.docuflow.pdf.ai.AiProvider
+        get() = runCatching { com.docuflow.pdf.ai.AiProvider.valueOf(sp.getString("ai_provider", null)!!) }
+            .getOrElse { if (apiKey.isNotBlank()) com.docuflow.pdf.ai.AiProvider.CLAUDE else com.docuflow.pdf.ai.AiProvider.OFFLINE }
+        set(v) = sp.edit().putString("ai_provider", v.name).apply()
+
+    /** The online AI service to use, or null when AI runs on the phone (no service chosen, or its key is missing). */
+    val cloudAi: com.docuflow.pdf.ai.AiProvider?
+        get() = when (val p = aiProvider) {
+            com.docuflow.pdf.ai.AiProvider.GEMINI -> p.takeIf { geminiKey.isNotBlank() }
+            com.docuflow.pdf.ai.AiProvider.CLAUDE -> p.takeIf { apiKey.isNotBlank() }
+            com.docuflow.pdf.ai.AiProvider.OFFLINE -> null
+        }
 
     var scrollMode: ScrollMode
         get() = runCatching { ScrollMode.valueOf(sp.getString("scroll", "CONTINUOUS")!!) }.getOrDefault(ScrollMode.CONTINUOUS)
