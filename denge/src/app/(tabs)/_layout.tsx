@@ -23,7 +23,6 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen name="index" options={{ title: 'Bugün', tabBarIcon: icon('today') }} />
-      <Tabs.Screen name="plan" options={{ title: 'Plan', tabBarIcon: icon('restaurant') }} />
       <Tabs.Screen name="progress" options={{ title: 'İlerleme', tabBarIcon: icon('trending-down') }} />
       <Tabs.Screen name="rewards" options={{ title: 'Ödüller', tabBarIcon: icon('trophy') }} />
       <Tabs.Screen name="profile" options={{ title: 'Profil', tabBarIcon: icon('person-circle') }} />

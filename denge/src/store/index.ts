@@ -4,8 +4,6 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 import type { Food } from '../data/foods';
 import { dayKey, type DayKey } from '../lib/date';
-import type { MealPlan, PlanPrefs } from '../lib/mealPlanner';
-import { DEFAULT_PREFS } from '../lib/mealPlanner';
 import { DEFAULT_AVATAR, type Avatar } from '../lib/avatar';
 import { DEFAULT_HABITS, type HabitGoals } from '../lib/habits';
 import { DEFAULT_REMINDERS, type ReminderSettings } from '../lib/notificationPlan';
@@ -43,8 +41,6 @@ export interface AppState {
   recentFoodIds: string[];
   favoriteFoodIds: string[];
   products: Record<string, Product>;
-  plan: MealPlan | null;
-  planPrefs: PlanPrefs;
   health: { provider: HealthProviderId | null; connected: boolean; writeEnabled: boolean; lastSync: string | null };
   celebratedBadges: string[];
   waterQuickMl: number;
@@ -76,8 +72,6 @@ export interface AppState {
   removeCustomFood: (id: string) => void;
   toggleFavorite: (id: string) => void;
   cacheProduct: (p: Product) => void;
-  setPlan: (plan: MealPlan | null) => void;
-  setPlanPrefs: (p: PlanPrefs) => void;
   setReminders: (r: ReminderSettings) => void;
   setEatBack: (pct: number) => void;
   setTheme: (id: string) => void;
@@ -110,8 +104,6 @@ const initial = {
   recentFoodIds: [],
   favoriteFoodIds: [],
   products: {},
-  plan: null,
-  planPrefs: DEFAULT_PREFS,
   health: { provider: null, connected: false, writeEnabled: true, lastSync: null },
   celebratedBadges: [],
   waterQuickMl: 250,
@@ -238,8 +230,6 @@ export const useStore = create<AppState>()(
         })),
       cacheProduct: (p) => set((s) => ({ products: { ...s.products, [p.barcode]: p } })),
 
-      setPlan: (plan) => set({ plan }),
-      setPlanPrefs: (planPrefs) => set({ planPrefs }),
       setReminders: (reminders) => set({ reminders }),
       setEatBack: (eatBackPct) => set({ eatBackPct }),
       setTheme: (themeId) => set({ themeId }),

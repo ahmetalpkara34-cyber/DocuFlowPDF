@@ -20,7 +20,6 @@ export interface DaySummary {
   steps: number;
   photoCount: number;
   barcodeCount: number;
-  planCount: number;
   earlyBreakfast: boolean;
   foodIds: string[];
 }
@@ -52,7 +51,6 @@ export function summarizeDay(day: DayKey, log: DayLog | undefined, targets: Targ
     steps: log?.health?.steps ?? 0,
     photoCount: foods.filter((f) => f.source === 'photo').length,
     barcodeCount: foods.filter((f) => f.source === 'barcode').length,
-    planCount: foods.filter((f) => f.source === 'plan').length,
     earlyBreakfast,
     foodIds: foods.map((f) => f.foodId).filter((x): x is string => !!x),
   };

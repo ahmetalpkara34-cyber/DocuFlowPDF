@@ -162,7 +162,7 @@ export default function Profile() {
       <Card>
         <ListItem icon="watch" title="Akıllı saat ve sağlık uygulamaları" subtitle={health.connected ? `Bağlı: ${providerName ?? health.provider}` : 'Bağlı değil'} onPress={() => router.push('/health')} />
         <ListItem icon="notifications" title="Hatırlatmalar" subtitle="Su, öğün ve seri hatırlatmaları" onPress={() => router.push('/reminders')} />
-        <ListItem icon="sparkles" title="Akıllı özellikler" subtitle="Fotoğraf analizi ve özel menü (ücretsiz)" onPress={() => router.push('/ai-settings')} />
+        <ListItem icon="sparkles" title="Akıllı özellikler" subtitle="Fotoğrafla kalori hesaplama (ücretsiz)" onPress={() => router.push('/ai-settings')} />
         <ListItem icon="flag" title="Aylık hedef" subtitle="Hedefini değiştir" onPress={() => router.push('/goal')} />
       </Card>
 

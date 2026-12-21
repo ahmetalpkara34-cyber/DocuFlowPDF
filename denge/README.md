@@ -13,7 +13,6 @@ iPhone ve Android’de çalışan, tamamen ücretsiz ve reklamsız bir kalori uy
 | ⚖️ Aylık kilo hedefi | 30 günlük hedef (ayda en fazla 4 kg vermek / 2 kg almak). Mifflin-St Jeor ile günlük kalori hesaplanır; kilo grafiği ve “planında mısın?” takibi. |
 | 🏔️ Genel hedef ve alışkanlıklar | Ulaşmak istenen asıl kilo (yüzde, ⭐ kilometre taşları, kalan ay) ve bu ay için önerilen adım. Haftalık alışkanlık hedefleri: hareket günü, adım, su ve protein. |
 | 💧 Su | Hedef 1,5–5 L arasında seçilir (30 L gibi uç değerler 😱 uyarısıyla 5 L'ye çekilir). İçilen su artırılır/azaltılır. Ayarlanabilir aralıklarla bildirim. Hedefe ulaşınca o gün susar. Bildirimdeki **+250 ml / +500 ml** düğmeleri akıllı saatten de çalışır. |
-| 📋 Yemek planı | Menü kendiliğinden oluşmaz; kullanıcı “Menü oluştur” deyince hedef kaloriye göre 7 günlük Türk mutfağı menüsü kurulur (vejetaryen, vegan, glutensiz, laktozsuz, sevmediklerin). “✨ Bana özel menü” kişisel menü hazırlar. Öğünü tek dokunuşla güne ekle. |
 | 🎨 Avatar | Yüz (insanlar + 5 ten rengi, hayvanlar), arka plan rengi, aksesuar, çerçeve ve motto. Bazı aksesuar/çerçeveler seviye ve rozetle açılır. |
 | 🔥 Seri (streak) | Her gün kayıt yapınca seri büyür. Her 7 günde bir “mola kartı” kazanılır; bir gün kaçırınca seri korunur. Akşam nazik bir seri hatırlatması gelir. |
 | 🏆 Rozet ve ödüller | 29 rozet. Her rozet para değil, “mutluluk kartı” açar (ör. “Sevdiğin bir şarkıyı aç ve iki dakika dans et”). Seviye atladıkça yeni renk temaları açılır; her gün bahçene bir bitki eklenir. |
@@ -54,7 +53,7 @@ Farklı uygulamalar aynı kaloriyi yazarsa en büyük kaynak alınır, toplanmaz
 
 ## Ücretsiz yapay zekâ
 
-Fotoğraf analizi ve yapay zekâ planı Google Gemini’nin ücretsiz katmanını kullanır. Üç seçenek var:
+Fotoğraf analizi Google Gemini’nin ücretsiz katmanını kullanır. Üç seçenek var:
 
 1. **Kullanıcı kendi anahtarını ekler:** Profil › Yapay zekâ › aistudio.google.com/apikey’den alınan anahtarı yapıştır (ücretsiz, kart gerekmez). Anahtar telefonda şifreli saklanır.
 2. **Derlemeye anahtar gömmek:** `EXPO_PUBLIC_GEMINI_API_KEY=... npx expo run:android`. Kendi cihazların için uygundur; anahtar uygulama içinden okunabilir, mağazaya koyacaksan 3. seçeneği kullan.
@@ -72,7 +71,7 @@ Modeller sırayla denenir (`gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` �
 
 ```bash
 npm install
-npm test            # 41 birim testi (kalori, MET, seri, rozet, plan, barkod, yapay zekâ)
+npm test            # 46 birim testi (kalori, MET, seri, rozet, hedefler, avatar, barkod, fotoğraf analizi)
 npm run typecheck
 npx expo start      # Expo Go yerine geliştirme derlemesi gerekir (sağlık modülleri yerel kod içerir)
 ```
@@ -99,7 +98,7 @@ Mac + Xcode gerekir: `npx expo run:ios`, ya da bulutta `npx eas build -p ios` (A
 ## Proje yapısı
 
 ```
-src/app/          ekranlar (expo-router): (tabs)/ Bugün, Plan, İlerleme, Ödüller, Profil
+src/app/          ekranlar (expo-router): (tabs)/ Bugün, İlerleme, Ödüller, Profil
 src/lib/          saf mantık + testler: nutrition, activities, burned, summary, gamification, mealPlanner, ai, openFoodFacts
 src/health/       index.ios.ts (HealthKit), index.android.ts (Health Connect), huawei.ts (HMS)
 src/services/     bildirimler, sağlık eşitleme, yapay zekâ anahtarı

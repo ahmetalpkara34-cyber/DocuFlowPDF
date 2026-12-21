@@ -54,7 +54,6 @@ export interface Stats {
   currentStreak: number;
   photos: number;
   barcodes: number;
-  planMeals: number;
   waterGoalDays: number;
   perfectDays: number;
   proteinDays: number;
@@ -90,7 +89,6 @@ export function computeStats(
     currentStreak: streak.current,
     photos: sum(summaries, (s) => s.photoCount),
     barcodes: sum(summaries, (s) => s.barcodeCount),
-    planMeals: sum(summaries, (s) => s.planCount),
     waterGoalDays: summaries.filter((s) => s.waterGoal).length,
     perfectDays: summaries.filter((s) => s.perfect).length,
     proteinDays: summaries.filter((s) => s.proteinGood).length,
@@ -147,7 +145,7 @@ export const BADGES: Badge[] = [
   { id: 'early-5', emoji: '🐦', title: 'Erkenci Kuş', desc: '5 kez saat 10’dan önce kahvaltı', check: (s) => s.earlyBreakfasts >= 5, card: 'Güne iyi başlamak her şeyi değiştirir. Yarın sabah pencereyi aç ve temiz havayı içine çek. ☀️' },
   { id: 'produce-10', emoji: '🥦', title: 'Renkli Tabak', desc: '10 farklı meyve, sebze veya salata', check: (s) => s.distinctProduce >= 10, card: 'Tabağın gökkuşağı gibi! Pazara gidip hiç denemediğin bir meyveyi dene. 🌈' },
   { id: 'weekend', emoji: '🎉', title: 'Hafta Sonu Kahramanı', desc: 'Cumartesi ve pazar ikisini de kaydet', check: (s) => s.weekendsComplete >= 1, card: 'Hafta sonu da kendini unutmadın! Sevdiklerinle güzel bir kahvaltı planla. 🥐' },
-  { id: 'plan-5', emoji: '📋', title: 'Planlı', desc: 'Yemek planından 5 öğün ekle', check: (s) => s.planMeals >= 5, card: 'Plan yapmak kendine verdiğin bir hediye. Haftaya hazırlıklı başlamak harika hissettirir! 🗓️' },
+  { id: 'move-30', emoji: '🚴', title: 'Hareket Tutkunu', desc: '30 aktif gün', check: (s) => s.activityDays >= 30, card: 'Otuz aktif gün! Bu hafta sonu doğada uzun bir yürüyüşe çık ve manzaranın tadını çıkar. 🌄' },
   { id: 'kg-1', emoji: '📉', title: 'İlk Kilo', desc: 'İlk kilonu ver', check: (s) => s.kgLost >= 1, card: 'İlk kilo gitti! Kendine yeni bir spor tişörtü değil, sevdiğin bir parkta güzel bir gün hediye et. 🌳' },
   { id: 'kg-5', emoji: '🎯', title: 'Beş Kilo', desc: 'Toplam 5 kilo ver', check: (s) => s.kgLost >= 5, card: 'Beş kilo! Eski bir fotoğrafına bak ve ne kadar yol aldığını gör. Gurur duy! 📷' },
   { id: 'goal-1', emoji: '🏆', title: 'Hedef Avcısı', desc: 'Aylık kilo hedefine ulaş', check: (s) => s.goalsAchieved >= 1, card: 'Aylık hedefini tamamladın! Bu başarıyı sevdiklerinle kutla ve yeni ay için kendine güzel bir söz ver. 🏆' },

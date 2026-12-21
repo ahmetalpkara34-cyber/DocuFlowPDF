@@ -79,7 +79,7 @@ export default function Onboarding() {
         Denge’ye hoş geldin
       </T>
       <T dim center style={{ lineHeight: 22 }}>
-        Fotoğrafla kalori, barkod tarama, su hatırlatıcı, kişisel yemek planı, akıllı saat ve sağlık uygulaması bağlantısı. Hepsi ücretsiz, reklamsız ve verilerin sadece senin
+        Fotoğrafla kalori, barkod tarama, su hatırlatıcı, akıllı saat ve sağlık uygulaması bağlantısı. Hepsi ücretsiz, reklamsız ve verilerin sadece senin
         telefonunda.
       </T>
       <View style={{ gap: 8, alignSelf: 'stretch' }}>

@@ -1,13 +1,10 @@
 /**
  * AI features on Google Gemini's free tier (generateContent REST API).
  * - Photo → foods with estimated portions and calories
- * - Personalised meal plans
  *
  * Key resolution: the user's own key (Settings) → EXPO_PUBLIC_GEMINI_API_KEY → proxy URL.
  * Each model has its own free quota, so on 429/404 we try the next model in the list.
  */
-import { MEALS, sumNutrients, type MealType } from './types';
-import type { MealPlan, PlanDay, PlanMeal, PlanPrefs } from './mealPlanner';
 
 export const DEFAULT_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-latest'];
 
@@ -191,110 +188,4 @@ export async function analyzeFoodPhoto(cfg: AiConfig, base64Jpeg: string, hint =
   const parts: Part[] = [{ inlineData: { mimeType: 'image/jpeg', data: base64Jpeg } }, { text: PHOTO_PROMPT + (hint ? `\nKullanıcı notu: ${hint}` : '') }];
   const raw = await generate(cfg, parts, PHOTO_SCHEMA, fetchImpl);
   return normalizePhotoResult(raw);
-}
-
-// ---------- Meal plan ----------
-
-const PLAN_SCHEMA = {
-  type: 'object',
-  properties: {
-    note: { type: 'string' },
-    days: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          meals: {
-            type: 'array',
-            items: {
-              type: 'object',
-              properties: {
-                meal: { type: 'string', enum: ['breakfast', 'lunch', 'dinner', 'snack'] },
-                title: { type: 'string' },
-                items: {
-                  type: 'array',
-                  items: {
-                    type: 'object',
-                    properties: {
-                      name: { type: 'string' },
-                      portion: { type: 'string' },
-                      kcal: { type: 'number' },
-                      protein: { type: 'number' },
-                      carbs: { type: 'number' },
-                      fat: { type: 'number' },
-                    },
-                    required: ['name', 'portion', 'kcal', 'protein', 'carbs', 'fat'],
-                  },
-                },
-              },
-              required: ['meal', 'title', 'items'],
-            },
-          },
-        },
-        required: ['meals'],
-      },
-    },
-  },
-  required: ['days'],
-};
-
-export interface AiPlanRequest {
-  targetKcal: number;
-  proteinG: number;
-  days: number;
-  prefs: PlanPrefs;
-  goal: 'lose' | 'maintain' | 'gain';
-}
-
-export function buildPlanPrompt(r: AiPlanRequest): string {
-  const rules = [
-    r.prefs.vegan ? 'vegan' : r.prefs.vegetarian ? 'vejetaryen' : null,
-    r.prefs.glutenFree ? 'glutensiz' : null,
-    r.prefs.lactoseFree ? 'laktozsuz' : null,
-  ].filter(Boolean);
-  const goalText = r.goal === 'lose' ? 'kilo vermek' : r.goal === 'gain' ? 'kilo almak' : 'kilosunu korumak';
-  return `Türkiye'de yaşayan ve ${goalText} isteyen biri için ${r.days} günlük yemek planı hazırla.
-- Günlük hedef: yaklaşık ${r.targetKcal} kcal (±%5), en az ${r.proteinG} g protein.
-- Her gün 4 öğün: breakfast (~%25), lunch (~%35), dinner (~%30), snack (~%10).
-- Ev yapımı, ulaşılabilir ve uygun fiyatlı Türk mutfağı yemekleri seç; günler arasında çeşitlilik olsun.
-${rules.length ? `- Diyet: ${rules.join(', ')}.\n` : ''}${r.prefs.dislikes.trim() ? `- Kullanıcının notu (sevmedikleri / istekleri): ${r.prefs.dislikes.trim()}\n` : ''}- Her yiyecek için porsiyonu (ör. "1 kase", "150 g") ve kcal, protein, karbonhidrat, yağ (gram) değerlerini ver.
-- Tüm metinler Türkçe olsun. "note" alanına bir cümlelik motive edici bir not yaz.`;
-}
-
-export function normalizePlan(raw: unknown, targetKcal: number): MealPlan {
-  const r = (raw ?? {}) as Record<string, unknown>;
-  const daysRaw = Array.isArray(r.days) ? r.days : [];
-  const valid: MealType[] = MEALS.map((m) => m.id);
-  const days: PlanDay[] = daysRaw
-    .map((d) => {
-      const mealsRaw = Array.isArray((d as Record<string, unknown>)?.meals) ? ((d as Record<string, unknown>).meals as unknown[]) : [];
-      const meals: PlanMeal[] = mealsRaw
-        .map((m) => m as Record<string, unknown>)
-        .filter((m) => valid.includes(m.meal as MealType))
-        .map((m) => {
-          const items = (Array.isArray(m.items) ? m.items : [])
-            .map((it) => it as Record<string, unknown>)
-            .filter((it) => typeof it.name === 'string')
-            .map((it) => ({
-              name: String(it.name),
-              portion: String(it.portion ?? '1 porsiyon'),
-              kcal: Math.round(n(it.kcal)),
-              protein: Math.round(n(it.protein, 500) * 10) / 10,
-              carbs: Math.round(n(it.carbs, 1000) * 10) / 10,
-              fat: Math.round(n(it.fat, 500) * 10) / 10,
-            }));
-          return { meal: m.meal as MealType, title: String(m.title ?? ''), items, ...sumNutrients(items) };
-        })
-        .filter((m) => m.items.length > 0)
-        .sort((a, b) => valid.indexOf(a.meal) - valid.indexOf(b.meal));
-      return { meals, total: sumNutrients(meals) };
-    })
-    .filter((d) => d.meals.length > 0);
-  if (!days.length) throw new AiError('bad-response', 'Geçerli bir menü oluşturulamadı, tekrar dene.');
-  return { createdAt: new Date().toISOString(), source: 'ai', targetKcal, days, note: typeof r.note === 'string' ? r.note : undefined };
-}
-
-export async function generateAiPlan(cfg: AiConfig, req: AiPlanRequest, fetchImpl: typeof fetch = fetch): Promise<MealPlan> {
-  const raw = await generate(cfg, [{ text: buildPlanPrompt(req) }], PLAN_SCHEMA, fetchImpl);
-  return normalizePlan(raw, req.targetKcal);
 }

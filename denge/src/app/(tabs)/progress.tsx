@@ -94,7 +94,7 @@ export default function Progress() {
           ) : gp.onTrack ? (
             <Banner tone="success" text="Harika gidiyorsun, tam planında ilerliyorsun. 💪" />
           ) : (
-            <Banner text="Hedefin biraz gerisindesin. Sorun değil; küçük adımlar büyük fark yaratır. Plan sekmesinde sana uygun menüler var." />
+            <Banner text="Hedefin biraz gerisindesin. Sorun değil; küçük adımlar büyük fark yaratır. Bugün bir öğünü biraz hafiflet ya da kısa bir yürüyüş ekle. 🚶" />
           )}
           <Button title={gp.done || gp.achieved ? 'Yeni aylık hedef' : 'Hedefi düzenle'} variant="secondary" onPress={() => router.push('/goal')} />
         </Card>

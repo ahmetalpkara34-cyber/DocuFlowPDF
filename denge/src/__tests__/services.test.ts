@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import { AiError, analyzeFoodPhoto, generateAiPlan, normalizePhotoResult, parseJsonText } from '../lib/ai';
+import { AiError, analyzeFoodPhoto, normalizePhotoResult, parseJsonText } from '../lib/ai';
 import { LookupError, lookupBarcode, nutrientsForGrams, parseOffProduct } from '../lib/openFoodFacts';
 
 const json = (status: number, body: unknown) =>
@@ -102,25 +102,5 @@ describe('AI', () => {
     const f = jest.fn(async () => geminiReply({ isFood: true, items: [] }));
     await analyzeFoodPhoto({ proxyUrl: 'https://proxy.example.com/', models: ['m'] }, 'x', '', f as unknown as typeof fetch);
     expect((f.mock.calls[0] as unknown[])[0]).toBe('https://proxy.example.com/v1beta/models/m:generateContent');
-  });
-
-  it('normalizes AI meal plans', async () => {
-    const f = jest.fn(async () =>
-      geminiReply({
-        note: 'Harika!',
-        days: [{ meals: [
-          { meal: 'dinner', title: 'Akşam', items: [{ name: 'Somon', portion: '150 g', kcal: 310, protein: 33, carbs: 0, fat: 19 }] },
-          { meal: 'breakfast', title: 'Kahvaltı', items: [{ name: 'Yumurta', portion: '2 adet', kcal: 150, protein: 13, carbs: 1, fat: 10 }] },
-          { meal: 'brunch', title: 'x', items: [] },
-        ] }],
-      }),
-    );
-    const plan = await generateAiPlan({ apiKey: 'k' }, { targetKcal: 1800, proteinG: 100, days: 1, goal: 'lose', prefs: { vegetarian: false, vegan: false, glutenFree: false, lactoseFree: false, dislikes: 'balık sevmem' } }, f as unknown as typeof fetch);
-    expect(plan.source).toBe('ai');
-    expect(plan.days[0].meals.map((m) => m.meal)).toEqual(['breakfast', 'dinner']);
-    expect(plan.days[0].total.kcal).toBe(460);
-    const prompt = JSON.parse((f.mock.calls[0] as unknown as [string, { body: string }])[1].body).contents[0].parts[0].text;
-    expect(prompt).toContain('balık sevmem');
-    expect(prompt).toContain('1800 kcal');
   });
 });

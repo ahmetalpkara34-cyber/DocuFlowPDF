@@ -21,9 +21,9 @@ export default function AiSettings() {
   return (
     <Screen title="Akıllı özellikler">
       <Card>
-        <H>Fotoğraf analizi ve özel menü</H>
+        <H>Fotoğrafla kalori</H>
         <T dim style={{ lineHeight: 21 }}>
-          Fotoğraftan kalori hesaplama ve kişisel yemek planı Google Gemini ile çalışır. Google AI Studio’dan alınan anahtar ücretsizdir; kredi kartı gerekmez. Anahtar
+          Fotoğraftan kalori hesaplama Google Gemini ile çalışır. Google AI Studio’dan alınan anahtar ücretsizdir; kredi kartı gerekmez. Anahtar
           yalnızca bu telefonda, şifreli olarak saklanır.
         </T>
         {builtIn ? <Banner tone="success" text="Bu uygulama sürümünde akıllı özellikler hazır geliyor; anahtar eklemene gerek yok." /> : null}
@@ -56,7 +56,7 @@ export default function AiSettings() {
         />
         {key ? <Button title="Anahtarı sil" variant="ghost" onPress={async () => { await saveAiKey(null, null); setKey(''); setProxy(''); }} /> : null}
       </Card>
-      <Banner text="Anahtar olmadan da uygulamanın geri kalanı (arama, barkod, hazır yemek menüsü, hatırlatmalar, saat bağlantısı) tamamen çalışır." />
+      <Banner text="Anahtar olmadan da uygulamanın geri kalanı (arama, barkod, hatırlatmalar, saat bağlantısı) tamamen çalışır." />
       <T size={12} dim>
         Ücretsiz katmanda Google, gönderilen fotoğrafları hizmetini geliştirmek için kullanabilir. Bunu istemiyorsan yüzünün veya kişisel bilgilerin görünmediği fotoğraflar
         çek.

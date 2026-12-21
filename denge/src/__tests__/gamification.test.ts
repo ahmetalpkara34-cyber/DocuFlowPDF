@@ -1,7 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { buildHealthDay, isWearable, resolveBurned } from '../lib/burned';
 import { BADGES, computeStreak, computeXp, earnedBadgeIds, levelFor, plotFor, type Stats } from '../lib/gamification';
-import { generateLocalPlan, swapMeal } from '../lib/mealPlanner';
 import { DEFAULT_REMINDERS, planNotifications } from '../lib/notificationPlan';
 import { computeTargets } from '../lib/nutrition';
 import { summarizeDay } from '../lib/summary';
@@ -45,7 +44,7 @@ describe('levels & badges', () => {
   it('has unique badge ids and evaluates them', () => {
     expect(new Set(BADGES.map((b) => b.id)).size).toBe(BADGES.length);
     const stats: Stats = {
-      daysLogged: 1, bestStreak: 7, currentStreak: 7, photos: 0, barcodes: 1, planMeals: 0, waterGoalDays: 0,
+      daysLogged: 1, bestStreak: 7, currentStreak: 7, photos: 0, barcodes: 1, waterGoalDays: 0,
       perfectDays: 0, proteinDays: 0, activityDays: 0, maxBurned: 0, maxSteps: 0, earlyBreakfasts: 0,
       distinctProduce: 0, weekendsComplete: 0, kgLost: 0, goalsAchieved: 0, healthConnected: false, remindersOn: true,
     };
@@ -136,33 +135,6 @@ describe('day summary', () => {
     expect(plotFor('2026-12-19', '2026-12-21', undefined, streak)).toBe('empty');
     expect(plotFor('2026-12-22', '2026-12-21', undefined, streak)).toBe('future');
     expect(computeXp([s], 2)).toBe(110);
-  });
-});
-
-describe('local meal planner', () => {
-  it('builds plans near the calorie target', () => {
-    const plan = generateLocalPlan(1800, { vegetarian: false, vegan: false, glutenFree: false, lactoseFree: false, dislikes: '' }, 7, 42);
-    expect(plan.days).toHaveLength(7);
-    for (const d of plan.days) {
-      expect(d.meals).toHaveLength(4);
-      expect(d.total.kcal).toBeGreaterThan(1800 * 0.75);
-      expect(d.total.kcal).toBeLessThan(1800 * 1.25);
-    }
-  });
-
-  it('respects vegan and dislikes', () => {
-    const plan = generateLocalPlan(2000, { vegetarian: false, vegan: true, glutenFree: false, lactoseFree: false, dislikes: 'nohut sevmem' }, 3, 7);
-    const names = plan.days.flatMap((d) => d.meals.flatMap((m) => m.items.map((i) => i.foodId)));
-    expect(names).not.toContain('izgara-tavuk');
-    expect(names).not.toContain('humus');
-    expect(names).not.toContain('yogurt');
-  });
-
-  it('swaps a single meal', () => {
-    const plan = generateLocalPlan(2000, { vegetarian: false, vegan: false, glutenFree: false, lactoseFree: false, dislikes: '' }, 1, 3);
-    const before = plan.days[0].meals.find((m) => m.meal === 'dinner')!.templateId;
-    const after = swapMeal(plan, 0, 'dinner', { vegetarian: false, vegan: false, glutenFree: false, lactoseFree: false, dislikes: '' }, 9);
-    expect(after.days[0].meals.find((m) => m.meal === 'dinner')!.templateId).not.toBe(before);
   });
 });
 
