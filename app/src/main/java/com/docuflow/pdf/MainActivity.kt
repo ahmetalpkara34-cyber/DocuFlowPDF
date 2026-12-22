@@ -6,8 +6,10 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -49,7 +51,8 @@ class MainActivity : ComponentActivity() {
                 val pageArg = navArgument("page") { type = NavType.IntType; defaultValue = -1 }
                 fun path(e: androidx.navigation.NavBackStackEntry) = e.arguments?.getString("path").orEmpty()
 
-                Box(Modifier.fillMaxSize().watchTouches()) {
+                // The theme's own background shows through while a page fades back behind a new one.
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).watchTouches()) {
                 NavHost(nav, startDestination = Routes.MAIN,
                     enterTransition = { Motion.open(this) }, exitTransition = { Motion.stay() },
                     popEnterTransition = { Motion.back() }, popExitTransition = { Motion.close(this) }) {
